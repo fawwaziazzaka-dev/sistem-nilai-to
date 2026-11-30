@@ -2,6 +2,7 @@ import streamlit as st
 import sqlite3
 import pandas as pd
 import plotly.express as px
+import hashlib
 from datetime import date
 
 # --- KONFIGURASI HALAMAN STREAMLIT ---
@@ -13,6 +14,7 @@ st.set_page_config(
 
 # LIST MATA PELAJARAN PILIHAN TKA SMA
 DAFTAR_MAPEL_PILIHAN = [
+    "-",
     "Matematika Lanjut",
     "Bahasa Inggris Lanjut",
     "Fisika",
@@ -30,7 +32,56 @@ DAFTAR_MAPEL_PILIHAN = [
     "Bahasa Korea"
 ]
 
-# DATA AWAL DARI 20 FILE CSV REKAP NILAI TO UTBK (60 RECORD)
+# KONFIGURASI RENTANG KETERCAPAIAN SKOR SKALA 50 (PIE CHART)
+URUTAN_KATEGORI = [
+    "≥ 800",
+    "750 - 799",
+    "700 - 749",
+    "650 - 699",
+    "600 - 649",
+    "550 - 599",
+    "500 - 549",
+    "450 - 499",
+    "400 - 449",
+    "< 400"
+]
+
+WARNA_KATEGORI = {
+    "≥ 800": "#059669",      # Hijau Tua
+    "750 - 799": "#10B981",  # Hijau Emerald
+    "700 - 749": "#0284C7",  # Biru Cerah
+    "650 - 699": "#3B82F6",  # Biru
+    "600 - 649": "#6366F1",  # Indigo
+    "550 - 599": "#8B5CF6",  # Ungu
+    "500 - 549": "#F59E0B",  # Kuning Emas
+    "450 - 499": "#F97316",  # Oranye
+    "400 - 449": "#EF4444",  # Merah
+    "< 400": "#991B1B"       # Merah Tua
+}
+
+def kategorikan_skor(nilai: float) -> str:
+    if nilai >= 800:
+        return "≥ 800"
+    elif nilai >= 750:
+        return "750 - 799"
+    elif nilai >= 700:
+        return "700 - 749"
+    elif nilai >= 650:
+        return "650 - 699"
+    elif nilai >= 600:
+        return "600 - 649"
+    elif nilai >= 550:
+        return "550 - 599"
+    elif nilai >= 500:
+        return "500 - 549"
+    elif nilai >= 450:
+        return "450 - 499"
+    elif nilai >= 400:
+        return "400 - 449"
+    else:
+        return "< 400"
+
+# DATA AWAL (60 RECORD)
 INITIAL_DATA_TO = [
     ('SISWA-01', 'Adnan Kautsar Elmuhariah', 'Eksternal', 'TO 1', '2026-09-01', 0.0, 0.0, 0.0, '-', 0.0, '-', 0.0, 466.0, 444.0, 535.0, 530.0, 595.0, 491.0, 386.0, 492.43),
     ('SISWA-01', 'Adnan Kautsar Elmuhariah', 'Eksternal', 'TO 2', '2026-10-01', 0.0, 0.0, 0.0, '-', 0.0, '-', 0.0, 559.0, 485.0, 516.0, 511.0, 583.5, 591.0, 422.0, 523.93),
@@ -94,162 +145,121 @@ INITIAL_DATA_TO = [
     ('SISWA-20', 'Zainulislamiyah', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 0.0, 0.0, 0.0, '-', 0.0, '-', 0.0, 438.0, 466.0, 497.0, 474.0, 525.0, 443.0, 461.0, 472.0),
 ]
 
-# --- INISIALISASI & KONEKSI DATABASE SQLITE ---
+# --- HELPER KEAMANAN & DATABASE ---
+def hash_password(password: str) -> str:
+    return hashlib.sha256(password.encode('utf-8')).hexdigest()
+
 def get_connection():
     return sqlite3.connect("database_to.db", check_same_thread=False)
 
 def init_db():
-    conn = get_connection()
-    cursor = conn.cursor()
+    with get_connection() as conn:
+        cursor = conn.cursor()
 
-    # Migrasi otomatis tabel users jika masih versi lama
-    cursor.execute("PRAGMA table_info(users)")
-    user_cols = [col[1] for col in cursor.fetchall()]
-    if 'username' in user_cols:
-        cursor.execute("DROP TABLE users")
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS users (
+                email TEXT PRIMARY KEY,
+                password TEXT NOT NULL,
+                role TEXT CHECK(role IN ('admin', 'pelihat')) NOT NULL
+            )
+        ''')
 
-    # Migrasi otomatis tabel nilai_to jika masih menggunakan kolom lama
-    cursor.execute("PRAGMA table_info(nilai_to)")
-    to_cols = [col[1] for col in cursor.fetchall()]
-    if 'tka_mathlan' in to_cols:
-        cursor.execute("DROP TABLE nilai_to")
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS nilai_to (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nis TEXT NOT NULL,
+                nama TEXT NOT NULL,
+                kategori TEXT CHECK(kategori IN ('Internal', 'Eksternal')) NOT NULL,
+                nama_to TEXT NOT NULL,
+                tanggal DATE NOT NULL,
+                tka_b_indo REAL DEFAULT 0,
+                tka_b_inggris REAL DEFAULT 0,
+                tka_math REAL DEFAULT 0,
+                tka_mapel1_nama TEXT DEFAULT '-',
+                tka_mapel1_nilai REAL DEFAULT 0,
+                tka_mapel2_nama TEXT DEFAULT '-',
+                tka_mapel2_nilai REAL DEFAULT 0,
+                utbk_pu REAL DEFAULT 0,
+                utbk_pk REAL DEFAULT 0,
+                utbk_ppu REAL DEFAULT 0,
+                utbk_pbm REAL DEFAULT 0,
+                utbk_lit_indo REAL DEFAULT 0,
+                utbk_lit_ing REAL DEFAULT 0,
+                utbk_pm REAL DEFAULT 0,
+                total_utbk REAL DEFAULT 0
+            )
+        ''')
 
-    # Tabel Pengguna (Menggunakan Email)
-    cursor.execute('''
-        CREATE TABLE IF NOT EXISTS users (
-            email TEXT PRIMARY KEY,
-            password TEXT NOT NULL,
-            role TEXT CHECK(role IN ('admin', 'pelihat')) NOT NULL
-        )
-    ''')
+        cursor.execute("INSERT OR IGNORE INTO users VALUES (?, ?, 'admin')", ('fawwaz.i.azzaka', hash_password('admin123')))
+        cursor.execute("INSERT OR IGNORE INTO users VALUES (?, ?, 'pelihat')", ('pelihat@gmail.com', hash_password('user123')))
 
-    # Tabel Rekap Nilai TO
-    cursor.execute('''
-        CREATE TABLE IF NOT EXISTS nilai_to (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            nis TEXT NOT NULL,
-            nama TEXT NOT NULL,
-            kategori TEXT CHECK(kategori IN ('Internal', 'Eksternal')) NOT NULL,
-            nama_to TEXT NOT NULL,
-            tanggal DATE NOT NULL,
-            -- TKA Wajib
-            tka_b_indo REAL DEFAULT 0,
-            tka_b_inggris REAL DEFAULT 0,
-            tka_math REAL DEFAULT 0,
-            -- TKA Pilihan (Mapel 1 & Mapel 2)
-            tka_mapel1_nama TEXT DEFAULT 'Mapel Pilihan 1',
-            tka_mapel1_nilai REAL DEFAULT 0,
-            tka_mapel2_nama TEXT DEFAULT 'Mapel Pilihan 2',
-            tka_mapel2_nilai REAL DEFAULT 0,
-            -- UTBK Subtests
-            utbk_pu REAL DEFAULT 0,
-            utbk_pk REAL DEFAULT 0,
-            utbk_ppu REAL DEFAULT 0,
-            utbk_pbm REAL DEFAULT 0,
-            utbk_lit_indo REAL DEFAULT 0,
-            utbk_lit_ing REAL DEFAULT 0,
-            utbk_pm REAL DEFAULT 0,
-            total_utbk REAL DEFAULT 0
-        )
-    ''')
+        cursor.execute("SELECT COUNT(*) FROM nilai_to")
+        if cursor.fetchone()[0] == 0:
+            cursor.executemany('''
+                INSERT INTO nilai_to (
+                    nis, nama, kategori, nama_to, tanggal,
+                    tka_b_indo, tka_b_inggris, tka_math,
+                    tka_mapel1_nama, tka_mapel1_nilai, tka_mapel2_nama, tka_mapel2_nilai,
+                    utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', INITIAL_DATA_TO)
 
-    # Akun Default Utama
-    cursor.execute("INSERT OR IGNORE INTO users VALUES ('fawwaz.i.azzaka', 'admin123', 'admin')")
-    cursor.execute("INSERT OR IGNORE INTO users VALUES ('pelihat@gmail.com', 'user123', 'pelihat')")
-
-    # Seed Data Awal TO jika tabel masih kosong
-    cursor.execute("SELECT COUNT(*) FROM nilai_to")
-    if cursor.fetchone()[0] == 0:
-        cursor.executemany('''
-            INSERT INTO nilai_to (
-                nis, nama, kategori, nama_to, tanggal,
-                tka_b_indo, tka_b_inggris, tka_math,
-                tka_mapel1_nama, tka_mapel1_nilai, tka_mapel2_nama, tka_mapel2_nilai,
-                utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ''', INITIAL_DATA_TO)
-
-    conn.commit()
+        conn.commit()
 
 init_db()
 
-# --- MANAJEMEN SESI AUTHENTICATION & PERSISTENSI LOGIN ---
+# --- MANAJEMEN SESI (DEFAULT: MODE PELIHAT TANPA LOGIN) ---
 if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
-    st.session_state.role = None
-    st.session_state.email = None
-
-# KEBAL REFRESH: Cek URL Query Parameter saat halaman dimuat/di-refresh
-if not st.session_state.logged_in:
-    if "user" in st.query_params:
-        saved_email = st.query_params["user"].strip().lower()
-        conn = get_connection()
-        cursor = conn.cursor()
-        cursor.execute("SELECT role FROM users WHERE LOWER(email)=?", (saved_email,))
-        user_row = cursor.fetchone()
-        if user_row:
-            st.session_state.logged_in = True
-            st.session_state.role = user_row[0]
-            st.session_state.email = saved_email
+    st.session_state.role = "pelihat"
+    st.session_state.email = "Pelihat (Publik)"
 
 def login(email_input, password_input):
     email_clean = email_input.strip().lower()
-    conn = get_connection()
-    cursor = conn.cursor()
+    hashed_input = hash_password(password_input)
 
-    if "fawwaz.i.azzaka" in email_clean:
-        cursor.execute("SELECT role FROM users WHERE LOWER(email)=?", (email_clean,))
-        exist = cursor.fetchone()
-        if not exist:
-            cursor.execute("INSERT INTO users VALUES (?, ?, 'admin')", (email_clean, password_input))
-            conn.commit()
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT role, password FROM users WHERE LOWER(email)=?", (email_clean,))
+        user = cursor.fetchone()
 
-    cursor.execute("SELECT role, password FROM users WHERE LOWER(email)=?", (email_clean,))
-    user = cursor.fetchone()
-
-    if user and user[1] == password_input:
+    if user and (user[1] == hashed_input or user[1] == password_input):
         st.session_state.logged_in = True
         st.session_state.role = user[0]
         st.session_state.email = email_clean
-        st.query_params["user"] = email_clean
         st.rerun()
     else:
-        st.error("❌ Email atau password salah!")
+        st.sidebar.error("❌ Email atau password salah!")
 
 def logout():
     st.session_state.logged_in = False
-    st.session_state.role = None
-    st.session_state.email = None
-    st.query_params.clear()
+    st.session_state.role = "pelihat"
+    st.session_state.email = "Pelihat (Publik)"
     st.rerun()
 
-# --- HALAMAN LOGIN ---
-if not st.session_state.logged_in:
-    st.markdown("<h2 style='text-align: center;'>🔒 Login Sistem Informasi Nilai TO</h2>", unsafe_allow_html=True)
-    st.markdown("<p style='text-align: center;'>Masukkan Email dan Password Anda</p>", unsafe_allow_html=True)
-
-    col_c1, col_c2, col_c3 = st.columns([1, 2, 1])
-    with col_c2:
-        with st.form("login_form"):
-            email_input = st.text_input("Email / ID Akun", placeholder="contoh: fawwaz.i.azzaka")
+# --- SIDEBAR: STATUS AKSES & LOGIN ADMIN OPSIONAL ---
+if st.session_state.logged_in:
+    st.sidebar.markdown(f"### 👤 Akun: **{st.session_state.email}**")
+    st.sidebar.markdown(f"**Hak Akses:** `{st.session_state.role.upper()}`")
+    if st.sidebar.button("Logout 🚪", use_container_width=True):
+        logout()
+else:
+    st.sidebar.markdown("### 👁️ Mode: **Pelihat (Publik)**")
+    st.sidebar.caption("Akses lihat grafik terbuka tanpa login.")
+    with st.sidebar.expander("🔐 Login Admin"):
+        with st.form("sidebar_login_form"):
+            email_input = st.text_input("Email / ID Admin", placeholder="fawwaz.i.azzaka")
             pass_input = st.text_input("Password", type="password")
             btn_login = st.form_submit_button("Masuk", use_container_width=True)
             if btn_login:
                 if not email_input or not pass_input:
-                    st.warning("Mohon isi Email dan Password.")
+                    st.warning("Isi Email dan Password.")
                 else:
                     login(email_input, pass_input)
-    st.stop()
-
-# --- DASHBOARD & SIDEBAR (AFTER LOGIN) ---
-st.sidebar.markdown(f"### 👤 Akun: **{st.session_state.email}**")
-st.sidebar.markdown(f"**Hak Akses:** `{st.session_state.role.upper()}`")
-if st.sidebar.button("Logout 🚪", use_container_width=True):
-    logout()
 
 st.sidebar.divider()
 
-if st.session_state.role == "admin":
+if st.session_state.logged_in and st.session_state.role == "admin":
     menu_options = [
         "📊 Dashboard & Grafik Nilai",
         "➕ Tambah Data TO (Admin)",
@@ -260,7 +270,6 @@ else:
     menu_options = ["📊 Dashboard & Grafik Nilai"]
 
 menu = st.sidebar.radio("Navigasi Utama", menu_options)
-conn = get_connection()
 
 # ==========================================
 # 1. DASHBOARD & GRAFIK PERKEMBANGAN (READ)
@@ -268,7 +277,8 @@ conn = get_connection()
 if menu == "📊 Dashboard & Grafik Nilai":
     st.title("📈 Dashboard Rekap & Perkembangan Nilai TO")
 
-    df = pd.read_sql_query("SELECT * FROM nilai_to ORDER BY tanggal ASC, id ASC", conn)
+    with get_connection() as conn:
+        df = pd.read_sql_query("SELECT * FROM nilai_to ORDER BY tanggal ASC, id ASC", conn)
 
     if df.empty:
         st.warning("Belum ada data nilai TO yang tersimpan.")
@@ -299,8 +309,24 @@ if menu == "📊 Dashboard & Grafik Nilai":
         urutan_to = filtered_df.sort_values(['tanggal', 'id'])['nama_to'].drop_duplicates().tolist()
         show_labels = sel_siswa != "Semua Siswa"
 
+        utbk_sub_cols = ['utbk_pu', 'utbk_pk', 'utbk_ppu', 'utbk_pbm', 'utbk_lit_indo', 'utbk_lit_ing', 'utbk_pm']
+        utbk_labels = {
+            'utbk_pu': 'Penalaran Umum (PU)',
+            'utbk_pk': 'Penget. Kuantitatif (PK)',
+            'utbk_ppu': 'PPU',
+            'utbk_pbm': 'PBM',
+            'utbk_lit_indo': 'Literasi B. Indo',
+            'utbk_lit_ing': 'Literasi B. Ing',
+            'utbk_pm': 'Penalaran Math (PM)'
+        }
+
         st.divider()
-        tab_tka, tab_utbk, tab_data = st.tabs(["📉 Grafik Perkembangan TKA", "📊 Grafik Perkembangan UTBK", "📋 Tabel Data Lengkap"])
+        tab_tka, tab_utbk, tab_ketercapaian, tab_data = st.tabs([
+            "📉 Grafik Perkembangan TKA",
+            "📊 Grafik Perkembangan UTBK",
+            "🎯 Ketercapaian Skor (Skala 50)",
+            "📋 Tabel Data Lengkap"
+        ])
 
         # --- TAB 1: GRAFIK TKA ---
         with tab_tka:
@@ -312,10 +338,10 @@ if menu == "📊 Dashboard & Grafik Nilai":
                 tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': 'B. Inggris', 'Nilai': row['tka_b_inggris']})
                 tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': 'Matematika', 'Nilai': row['tka_math']})
 
-                m1_label = f"Pilihan 1 ({row['tka_mapel1_nama']})" if row['tka_mapel1_nama'] else "Mapel Pilihan 1"
+                m1_label = f"Pilihan 1 ({row['tka_mapel1_nama']})" if row['tka_mapel1_nama'] not in ('', '-') else "Mapel Pilihan 1"
                 tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': m1_label, 'Nilai': row['tka_mapel1_nilai']})
 
-                m2_label = f"Pilihan 2 ({row['tka_mapel2_nama']})" if row['tka_mapel2_nama'] else "Mapel Pilihan 2"
+                m2_label = f"Pilihan 2 ({row['tka_mapel2_nama']})" if row['tka_mapel2_nama'] not in ('', '-') else "Mapel Pilihan 2"
                 tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': m2_label, 'Nilai': row['tka_mapel2_nilai']})
 
             df_tka_melted = pd.DataFrame(tka_records)
@@ -326,7 +352,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
                 y='Nilai',
                 color='Mata Pelajaran',
                 line_group='nama',
-                text='nama' if show_labels else None,
+                text='Nilai' if show_labels else None,
                 markers=True,
                 hover_data=['tanggal', 'nama'],
                 category_orders={'nama_to': urutan_to},
@@ -340,23 +366,13 @@ if menu == "📊 Dashboard & Grafik Nilai":
         # --- TAB 2: GRAFIK UTBK ---
         with tab_utbk:
             st.subheader("Grafik Garis Perkembangan Nilai UTBK")
-            utbk_sub_cols = ['utbk_pu', 'utbk_pk', 'utbk_ppu', 'utbk_pbm', 'utbk_lit_indo', 'utbk_lit_ing', 'utbk_pm']
-            utbk_labels = {
-                'utbk_pu': 'Penalaran Umum (PU)',
-                'utbk_pk': 'Penget. Kuantitatif (PK)',
-                'utbk_ppu': 'PPU',
-                'utbk_pbm': 'PBM',
-                'utbk_lit_indo': 'Literasi B. Indo',
-                'utbk_lit_ing': 'Literasi B. Ing',
-                'utbk_pm': 'Penalaran Math (PM)'
-            }
 
             fig_total = px.line(
                 filtered_df,
                 x='nama_to',
                 y='total_utbk',
                 color='nama' if sel_siswa == "Semua Siswa" else None,
-                text='nama' if show_labels else None,
+                text='total_utbk' if show_labels else None,
                 markers=True,
                 hover_data=['tanggal', 'nama', 'nis'],
                 category_orders={'nama_to': urutan_to},
@@ -382,7 +398,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
                 y='Skor',
                 color='Subtest UTBK',
                 line_group='nama',
-                text='nama' if show_labels else None,
+                text='Skor' if show_labels else None,
                 markers=True,
                 hover_data=['tanggal', 'nama'],
                 category_orders={'nama_to': urutan_to},
@@ -393,7 +409,113 @@ if menu == "📊 Dashboard & Grafik Nilai":
             fig_utbk_sub.update_layout(xaxis_title="Pelaksanaan TO", yaxis_title="Skor Sub-tes", hovermode="x unified")
             st.plotly_chart(fig_utbk_sub, use_container_width=True)
 
-        # --- TAB 3: TABEL DATA LENGKAP ---
+        # --- TAB 3: KETERCAPAIAN SKOR SKALA 50 (PIE CHART) ---
+        with tab_ketercapaian:
+            st.subheader("🎯 Analisis Distribusi & Ketercapaian Skor per Sub-tes (Skala 50)")
+
+            opsi_subtes_pie = {
+                "Total / Rata-rata UTBK": "total_utbk",
+                **{v: k for k, v in utbk_labels.items()},
+                "TKA - B. Indonesia": "tka_b_indo",
+                "TKA - B. Inggris": "tka_b_inggris",
+                "TKA - Matematika": "tka_math"
+            }
+
+            pc1, pc2 = st.columns(2)
+            with pc1:
+                sel_to_pie = st.selectbox("Filter Seri TO", ["Semua TO"] + urutan_to, key="pie_to_filter")
+            with pc2:
+                mode_tampilan_pie = st.selectbox(
+                    "Pilih Sub-tes / Mode Tampilan",
+                    ["Semua Sub-tes UTBK (Grid 7 Sub-tes)"] + list(opsi_subtes_pie.keys()),
+                    key="pie_subtest_filter"
+                )
+
+            df_capai = filtered_df.copy()
+            if sel_to_pie != "Semua TO":
+                df_capai = df_capai[df_capai['nama_to'] == sel_to_pie]
+
+            if df_capai.empty:
+                st.info("Tidak ada data pada seri TO yang dipilih.")
+            else:
+                if mode_tampilan_pie == "Semua Sub-tes UTBK (Grid 7 Sub-tes)":
+                    st.markdown(f"**Proporsi Ketercapaian 7 Sub-tes UTBK (Skala 50)** — `{sel_to_pie}` | Total Record: **{len(df_capai)}**")
+
+                    subtest_items = list(utbk_labels.items())
+                    for i in range(0, len(subtest_items), 3):
+                        cols = st.columns(3)
+                        for j in range(3):
+                            if i + j < len(subtest_items):
+                                col_db, label_sub = subtest_items[i + j]
+                                s_kat = df_capai[col_db].apply(kategorikan_skor)
+                                counts_df = s_kat.value_counts().reset_index()
+                                counts_df.columns = ['Kategori Skor', 'Jumlah']
+
+                                fig_pie = px.pie(
+                                    counts_df,
+                                    names='Kategori Skor',
+                                    values='Jumlah',
+                                    color='Kategori Skor',
+                                    color_discrete_map=WARNA_KATEGORI,
+                                    category_orders={'Kategori Skor': URUTAN_KATEGORI},
+                                    title=label_sub
+                                )
+                                fig_pie.update_traces(textposition='inside', textinfo='percent+value')
+                                fig_pie.update_layout(margin=dict(t=45, b=10, l=10, r=10), height=360)
+                                cols[j].plotly_chart(fig_pie, use_container_width=True)
+
+                    # Tabel Ringkasan Skala 50 di Seluruh Sub-tes UTBK
+                    st.divider()
+                    st.markdown("##### 📊 Tabel Ringkasan Ketercapaian Skala 50 per Sub-tes")
+                    rekap_rows = []
+                    for col_db, label_sub in utbk_labels.items():
+                        s_kat = df_capai[col_db].apply(kategorikan_skor)
+                        vc = s_kat.value_counts()
+                        row_dict = {"Sub-tes UTBK": label_sub}
+                        for kat in URUTAN_KATEGORI:
+                            jml = int(vc.get(kat, 0))
+                            pct = (jml / len(df_capai) * 100) if len(df_capai) > 0 else 0
+                            row_dict[kat] = f"{jml} ({pct:.1f}%)"
+                        rekap_rows.append(row_dict)
+                    st.dataframe(pd.DataFrame(rekap_rows), use_container_width=True, hide_index=True)
+
+                else:
+                    col_db = opsi_subtes_pie[mode_tampilan_pie]
+                    s_kat = df_capai[col_db].apply(kategorikan_skor)
+                    vc = s_kat.value_counts()
+
+                    counts_df = pd.DataFrame({
+                        'Kategori Skor': URUTAN_KATEGORI,
+                        'Jumlah': [int(vc.get(kat, 0)) for kat in URUTAN_KATEGORI]
+                    })
+                    total_n = counts_df['Jumlah'].sum()
+                    counts_df['Persentase (%)'] = (counts_df['Jumlah'] / total_n * 100).round(2) if total_n > 0 else 0.0
+
+                    col_p1, col_p2 = st.columns([3, 2])
+                    with col_p1:
+                        fig_pie_single = px.pie(
+                            counts_df[counts_df['Jumlah'] > 0],
+                            names='Kategori Skor',
+                            values='Jumlah',
+                            color='Kategori Skor',
+                            color_discrete_map=WARNA_KATEGORI,
+                            category_orders={'Kategori Skor': URUTAN_KATEGORI},
+                            title=f"Distribusi Skala 50: {mode_tampilan_pie} ({sel_to_pie})"
+                        )
+                        fig_pie_single.update_traces(textposition='inside', textinfo='percent+label')
+                        fig_pie_single.update_layout(height=480)
+                        st.plotly_chart(fig_pie_single, use_container_width=True)
+
+                    with col_p2:
+                        st.markdown(f"##### Rincian Skala 50 ({mode_tampilan_pie})")
+                        st.dataframe(counts_df, use_container_width=True, hide_index=True)
+
+                        st.markdown("##### 🏆 Top 5 Skor Tertinggi pada Filter Ini")
+                        top_df = df_capai[['nama', 'nama_to', col_db]].sort_values(by=col_db, ascending=False).head(5)
+                        top_df.columns = ['Nama Siswa', 'Seri TO', 'Skor']
+                        st.dataframe(top_df, use_container_width=True, hide_index=True)
+
+        # --- TAB 4: TABEL DATA LENGKAP ---
         with tab_data:
             st.subheader("Data Mentah Rekapitulasi TO")
             st.dataframe(filtered_df, use_container_width=True)
@@ -416,13 +538,13 @@ elif menu == "➕ Tambah Data TO (Admin)":
         st.subheader("📌 Informasi Siswa & TO")
         c1, c2, c3, c4 = st.columns(4)
         with c1:
-            nis = st.text_input("NIS Siswa", placeholder="Contoh: 2024001")
+            nis = st.text_input("NIS Siswa", placeholder="Contoh: SISWA-21")
         with c2:
             nama = st.text_input("Nama Siswa", placeholder="Contoh: Budi Santoso")
         with c3:
             kategori = st.selectbox("Kategori TO", ["Internal", "Eksternal"])
         with c4:
-            nama_to = st.text_input("Nama/Seri TO", placeholder="Contoh: TO-1 Ganesha")
+            nama_to = st.text_input("Nama/Seri TO", placeholder="Contoh: TO 4")
 
         tanggal = st.date_input("Tanggal Pelaksanaan", value=date.today())
 
@@ -432,61 +554,67 @@ elif menu == "➕ Tambah Data TO (Admin)":
         st.markdown("##### 1. Mata Pelajaran Wajib TKA")
         tw1, tw2, tw3 = st.columns(3)
         with tw1:
-            tka_b_indo = st.number_input("B. Indonesia", min_value=0.0, max_value=1000.0, value=0.0, step=5.0)
+            tka_b_indo = st.number_input("B. Indonesia", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
         with tw2:
-            tka_b_inggris = st.number_input("B. Inggris", min_value=0.0, max_value=1000.0, value=0.0, step=5.0)
+            tka_b_inggris = st.number_input("B. Inggris", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
         with tw3:
-            tka_math = st.number_input("Matematika", min_value=0.0, max_value=1000.0, value=0.0, step=5.0)
+            tka_math = st.number_input("Matematika", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
 
         st.markdown("##### 2. Mata Pelajaran Pilihan TKA SMA")
         tp1, tp2 = st.columns(2)
         with tp1:
             mapel1_nama = st.selectbox("Mapel Pilihan 1", DAFTAR_MAPEL_PILIHAN, index=0)
-            mapel1_nilai = st.number_input("Nilai Mapel Pilihan 1", min_value=0.0, max_value=1000.0, value=0.0, step=5.0)
+            mapel1_nilai = st.number_input("Nilai Mapel Pilihan 1", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
         with tp2:
-            mapel2_nama = st.selectbox("Mapel Pilihan 2", DAFTAR_MAPEL_PILIHAN, index=1)
-            mapel2_nilai = st.number_input("Nilai Mapel Pilihan 2", min_value=0.0, max_value=1000.0, value=0.0, step=5.0)
+            mapel2_nama = st.selectbox("Mapel Pilihan 2", DAFTAR_MAPEL_PILIHAN, index=0)
+            mapel2_nilai = st.number_input("Nilai Mapel Pilihan 2", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
 
         st.divider()
         st.subheader("🎯 Nilai Sub-tes UTBK")
         ut1, ut2, ut3, ut4 = st.columns(4)
         with ut1:
-            utbk_pu = st.number_input("Penalaran Umum (PU)", min_value=0.0, max_value=1000.0, value=0.0, step=5.0)
-            utbk_lit_indo = st.number_input("Literasi B. Indonesia", min_value=0.0, max_value=1000.0, value=0.0, step=5.0)
+            utbk_pu = st.number_input("Penalaran Umum (PU)", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+            utbk_lit_indo = st.number_input("Literasi B. Indonesia", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
         with ut2:
-            utbk_pk = st.number_input("Pengetahuan Kuantitatif (PK)", min_value=0.0, max_value=1000.0, value=0.0, step=5.0)
-            utbk_lit_ing = st.number_input("Literasi B. Inggris", min_value=0.0, max_value=1000.0, value=0.0, step=5.0)
+            utbk_pk = st.number_input("Pengetahuan Kuantitatif (PK)", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+            utbk_lit_ing = st.number_input("Literasi B. Inggris", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
         with ut3:
-            utbk_ppu = st.number_input("PPU", min_value=0.0, max_value=1000.0, value=0.0, step=5.0)
-            utbk_pm = st.number_input("Penalaran Matematika (PM)", min_value=0.0, max_value=1000.0, value=0.0, step=5.0)
+            utbk_ppu = st.number_input("PPU", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+            utbk_pm = st.number_input("Penalaran Matematika (PM)", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
         with ut4:
-            utbk_pbm = st.number_input("PBM", min_value=0.0, max_value=1000.0, value=0.0, step=5.0)
-            calc_total = (utbk_pu + utbk_pk + utbk_ppu + utbk_pbm + utbk_lit_indo + utbk_lit_ing + utbk_pm) / 7.0
-            st.markdown(f"**Auto Rata-Rata UTBK:** `{calc_total:.2f}`")
-
-        total_utbk = st.number_input("Total / Rata-rata Skor UTBK (Bisa Diubah Manual)", min_value=0.0, max_value=1000.0, value=round(calc_total, 2))
+            utbk_pbm = st.number_input("PBM", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+            manual_total_utbk = st.number_input(
+                "Total / Rata-rata UTBK (Isi 0 untuk hitung otomatis)",
+                min_value=0.0, max_value=1000.0, value=0.0, step=0.01
+            )
 
         submitted = st.form_submit_button("Simpan Data Nilai", use_container_width=True)
         if submitted:
-            if not nis or not nama or not nama_to:
+            if not nis.strip() or not nama.strip() or not nama_to.strip():
                 st.error("Mohon lengkapi NIS, Nama Siswa, dan Nama TO!")
             else:
-                cursor = conn.cursor()
-                cursor.execute('''
-                    INSERT INTO nilai_to (
-                        nis, nama, kategori, nama_to, tanggal,
+                if manual_total_utbk == 0.0:
+                    final_total_utbk = round((utbk_pu + utbk_pk + utbk_ppu + utbk_pbm + utbk_lit_indo + utbk_lit_ing + utbk_pm) / 7.0, 2)
+                else:
+                    final_total_utbk = manual_total_utbk
+
+                with get_connection() as conn:
+                    cursor = conn.cursor()
+                    cursor.execute('''
+                        INSERT INTO nilai_to (
+                            nis, nama, kategori, nama_to, tanggal,
+                            tka_b_indo, tka_b_inggris, tka_math,
+                            tka_mapel1_nama, tka_mapel1_nilai, tka_mapel2_nama, tka_mapel2_nilai,
+                            utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ''', (
+                        nis.strip(), nama.strip(), kategori, nama_to.strip(), str(tanggal),
                         tka_b_indo, tka_b_inggris, tka_math,
-                        tka_mapel1_nama, tka_mapel1_nilai, tka_mapel2_nama, tka_mapel2_nilai,
-                        utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ''', (
-                    nis, nama, kategori, nama_to, str(tanggal),
-                    tka_b_indo, tka_b_inggris, tka_math,
-                    mapel1_nama, mapel1_nilai, mapel2_nama, mapel2_nilai,
-                    utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
-                ))
-                conn.commit()
-                st.success(f"✅ Data nilai TO '{nama_to}' untuk {nama} berhasil disimpan!")
+                        mapel1_nama, mapel1_nilai, mapel2_nama, mapel2_nilai,
+                        utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, final_total_utbk
+                    ))
+                    conn.commit()
+                st.success(f"✅ Data nilai TO '{nama_to}' untuk {nama} berhasil disimpan! (Skor UTBK: {final_total_utbk})")
 
 # ==========================================
 # 3. EDIT & HAPUS DATA TO (UPDATE/DELETE - ADMIN ONLY)
@@ -494,7 +622,8 @@ elif menu == "➕ Tambah Data TO (Admin)":
 elif menu == "✏️ Edit / Hapus Data TO (Admin)":
     st.title("✏️ Kelola & Hapus Record Data Nilai")
 
-    df_edit = pd.read_sql_query("SELECT * FROM nilai_to", conn)
+    with get_connection() as conn:
+        df_edit = pd.read_sql_query("SELECT * FROM nilai_to ORDER BY id DESC", conn)
 
     if df_edit.empty:
         st.info("Belum ada data nilai untuk dikelola.")
@@ -502,57 +631,101 @@ elif menu == "✏️ Edit / Hapus Data TO (Admin)":
         st.dataframe(df_edit, use_container_width=True)
         st.divider()
 
-        col_act1, col_act2 = st.columns(2)
+        col_act1, col_act2 = st.columns([1, 2])
 
         with col_act1:
             st.subheader("🗑️ Hapus Data TO")
             id_hapus = st.number_input("Masukkan ID Data yang akan dihapus", min_value=1, step=1)
             if st.button("Hapus Record Data", type="primary"):
-                cursor = conn.cursor()
-                cursor.execute("SELECT id FROM nilai_to WHERE id=?", (id_hapus,))
-                if cursor.fetchone():
-                    cursor.execute("DELETE FROM nilai_to WHERE id=?", (id_hapus,))
-                    conn.commit()
-                    st.success(f"Data dengan ID {id_hapus} berhasil dihapus!")
-                    st.rerun()
-                else:
-                    st.error(f"Data ID {id_hapus} tidak ditemukan.")
+                with get_connection() as conn:
+                    cursor = conn.cursor()
+                    cursor.execute("SELECT id FROM nilai_to WHERE id=?", (id_hapus,))
+                    if cursor.fetchone():
+                        cursor.execute("DELETE FROM nilai_to WHERE id=?", (id_hapus,))
+                        conn.commit()
+                        st.success(f"Data dengan ID {id_hapus} berhasil dihapus!")
+                        st.rerun()
+                    else:
+                        st.error(f"Data ID {id_hapus} tidak ditemukan.")
 
         with col_act2:
             st.subheader("✏️ Edit Data TO")
             id_edit = st.number_input("Masukkan ID Data yang akan diedit", min_value=1, step=1)
 
-            cursor = conn.cursor()
-            cursor.execute("SELECT * FROM nilai_to WHERE id=?", (id_edit,))
-            row = cursor.fetchone()
+            with get_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute("SELECT * FROM nilai_to WHERE id=?", (id_edit,))
+                row = cursor.fetchone()
 
             if row:
-                st.success(f"Editing ID: {id_edit} - Nama: {row[2]}")
+                st.success(f"Editing ID: {id_edit} - Nama: {row[2]} ({row[4]})")
                 with st.form("form_update"):
-                    u_nis = st.text_input("NIS", value=row[1])
-                    u_nama = st.text_input("Nama", value=row[2])
-                    u_kategori = st.selectbox("Kategori", ["Internal", "Eksternal"], index=0 if row[3] == "Internal" else 1)
-                    u_nama_to = st.text_input("Nama TO", value=row[4])
+                    ec1, ec2 = st.columns(2)
+                    with ec1:
+                        u_nis = st.text_input("NIS", value=row[1])
+                        u_nama = st.text_input("Nama", value=row[2])
+                    with ec2:
+                        u_kategori = st.selectbox("Kategori", ["Internal", "Eksternal"], index=0 if row[3] == "Internal" else 1)
+                        u_nama_to = st.text_input("Nama TO", value=row[4])
+
+                    st.markdown("**Nilai TKA Wajib & Pilihan**")
+                    et1, et2, et3 = st.columns(3)
+                    with et1:
+                        u_tka_indo = st.number_input("TKA B. Indo", value=float(row[6]), step=1.0)
+                    with et2:
+                        u_tka_ing = st.number_input("TKA B. Inggris", value=float(row[7]), step=1.0)
+                    with et3:
+                        u_tka_math = st.number_input("TKA Matematika", value=float(row[8]), step=1.0)
 
                     m1_idx = DAFTAR_MAPEL_PILIHAN.index(row[9]) if row[9] in DAFTAR_MAPEL_PILIHAN else 0
-                    m2_idx = DAFTAR_MAPEL_PILIHAN.index(row[11]) if row[11] in DAFTAR_MAPEL_PILIHAN else 1
+                    m2_idx = DAFTAR_MAPEL_PILIHAN.index(row[11]) if row[11] in DAFTAR_MAPEL_PILIHAN else 0
 
-                    u_mapel1_nama = st.selectbox("Edit Mapel Pilihan 1", DAFTAR_MAPEL_PILIHAN, index=m1_idx)
-                    u_mapel1_nilai = st.number_input("Nilai Mapel Pilihan 1", value=float(row[10]))
+                    ep1, ep2 = st.columns(2)
+                    with ep1:
+                        u_mapel1_nama = st.selectbox("Mapel Pilihan 1", DAFTAR_MAPEL_PILIHAN, index=m1_idx)
+                        u_mapel1_nilai = st.number_input("Nilai Mapel Pilihan 1", value=float(row[10]), step=1.0)
+                    with ep2:
+                        u_mapel2_nama = st.selectbox("Mapel Pilihan 2", DAFTAR_MAPEL_PILIHAN, index=m2_idx)
+                        u_mapel2_nilai = st.number_input("Nilai Mapel Pilihan 2", value=float(row[12]), step=1.0)
 
-                    u_mapel2_nama = st.selectbox("Edit Mapel Pilihan 2", DAFTAR_MAPEL_PILIHAN, index=m2_idx)
-                    u_mapel2_nilai = st.number_input("Nilai Mapel Pilihan 2", value=float(row[12]))
+                    st.markdown("**Nilai Sub-tes UTBK**")
+                    eu1, eu2, eu3, eu4 = st.columns(4)
+                    with eu1:
+                        u_pu = st.number_input("PU", value=float(row[13]), step=1.0)
+                        u_lit_indo = st.number_input("Lit. B. Indo", value=float(row[17]), step=1.0)
+                    with eu2:
+                        u_pk = st.number_input("PK", value=float(row[14]), step=1.0)
+                        u_lit_ing = st.number_input("Lit. B. Ing", value=float(row[18]), step=1.0)
+                    with eu3:
+                        u_ppu = st.number_input("PPU", value=float(row[15]), step=1.0)
+                        u_pm = st.number_input("PM", value=float(row[19]), step=1.0)
+                    with eu4:
+                        u_pbm = st.number_input("PBM", value=float(row[16]), step=1.0)
+                        u_total_utbk = st.number_input("Total UTBK (0 = auto)", value=float(row[20]), step=0.01)
 
-                    u_total_utbk = st.number_input("Total UTBK", value=float(row[20]))
-
-                    btn_update = st.form_submit_button("Update Data")
+                    btn_update = st.form_submit_button("Update Data", use_container_width=True)
                     if btn_update:
-                        cursor.execute('''
-                            UPDATE nilai_to SET nis=?, nama=?, kategori=?, nama_to=?,
-                            tka_mapel1_nama=?, tka_mapel1_nilai=?, tka_mapel2_nama=?, tka_mapel2_nilai=?, total_utbk=?
-                            WHERE id=?
-                        ''', (u_nis, u_nama, u_kategori, u_nama_to, u_mapel1_nama, u_mapel1_nilai, u_mapel2_nama, u_mapel2_nilai, u_total_utbk, id_edit))
-                        conn.commit()
+                        final_u_total = round((u_pu + u_pk + u_ppu + u_pbm + u_lit_indo + u_lit_ing + u_pm) / 7.0, 2) if u_total_utbk == 0.0 else u_total_utbk
+                        with get_connection() as conn:
+                            cursor = conn.cursor()
+                            cursor.execute('''
+                                UPDATE nilai_to SET
+                                    nis=?, nama=?, kategori=?, nama_to=?,
+                                    tka_b_indo=?, tka_b_inggris=?, tka_math=?,
+                                    tka_mapel1_nama=?, tka_mapel1_nilai=?,
+                                    tka_mapel2_nama=?, tka_mapel2_nilai=?,
+                                    utbk_pu=?, utbk_pk=?, utbk_ppu=?, utbk_pbm=?,
+                                    utbk_lit_indo=?, utbk_lit_ing=?, utbk_pm=?, total_utbk=?
+                                WHERE id=?
+                            ''', (
+                                u_nis, u_nama, u_kategori, u_nama_to,
+                                u_tka_indo, u_tka_ing, u_tka_math,
+                                u_mapel1_nama, u_mapel1_nilai,
+                                u_mapel2_nama, u_mapel2_nilai,
+                                u_pu, u_pk, u_ppu, u_pbm,
+                                u_lit_indo, u_lit_ing, u_pm, final_u_total, id_edit
+                            ))
+                            conn.commit()
                         st.success(f"Data ID {id_edit} berhasil di-update!")
                         st.rerun()
 
@@ -563,11 +736,11 @@ elif menu == "👥 Kelola Akun User (Admin)":
     st.title("👥 Kelola Akun Pengguna Sistem")
 
     col_u1, col_u2 = st.columns([3, 2])
-    cursor = conn.cursor()
 
     with col_u1:
         st.subheader("📋 Daftar Akun Terdaftar")
-        df_users = pd.read_sql_query("SELECT email AS 'Email / ID User', role AS 'Role / Hak Akses' FROM users", conn)
+        with get_connection() as conn:
+            df_users = pd.read_sql_query("SELECT email AS 'Email / ID User', role AS 'Role / Hak Akses' FROM users", conn)
         st.dataframe(df_users, use_container_width=True)
 
         st.divider()
@@ -577,8 +750,10 @@ elif menu == "👥 Kelola Akun User (Admin)":
             if user_to_delete == st.session_state.email:
                 st.error("Anda tidak bisa menghapus akun Anda sendiri yang sedang digunakan!")
             else:
-                cursor.execute("DELETE FROM users WHERE email=?", (user_to_delete,))
-                conn.commit()
+                with get_connection() as conn:
+                    cursor = conn.cursor()
+                    cursor.execute("DELETE FROM users WHERE email=?", (user_to_delete,))
+                    conn.commit()
                 st.success(f"Akun `{user_to_delete}` berhasil dihapus!")
                 st.rerun()
 
@@ -591,12 +766,17 @@ elif menu == "👥 Kelola Akun User (Admin)":
 
             submit_user = st.form_submit_button("Tambah Akun", use_container_width=True)
             if submit_user:
-                if not new_email or not new_pass:
+                if not new_email.strip() or not new_pass:
                     st.error("Mohon isi Email dan Password akun baru!")
                 else:
                     try:
-                        cursor.execute("INSERT INTO users VALUES (?, ?, ?)", (new_email.strip().lower(), new_pass, new_role))
-                        conn.commit()
+                        with get_connection() as conn:
+                            cursor = conn.cursor()
+                            cursor.execute(
+                                "INSERT INTO users VALUES (?, ?, ?)",
+                                (new_email.strip().lower(), hash_password(new_pass), new_role)
+                            )
+                            conn.commit()
                         st.success(f"✅ Akun `{new_email}` dengan role `{new_role.upper()}` berhasil dibuat!")
                         st.rerun()
                     except sqlite3.IntegrityError:
