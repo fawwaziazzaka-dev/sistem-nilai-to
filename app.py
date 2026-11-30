@@ -92,7 +92,7 @@ def susun_data_pie_dengan_siswa(df_sumber: pd.DataFrame, col_db: str) -> pd.Data
         jml = len(sub)
         if jml > 0:
             daftar_item = [
-                f"• {r['nama']} ({r['nama_to']}: {r[col_db]:g})"
+                f"• {r['nama']} ({r['nama_to']}: {round(r[col_db], 2):g})"
                 for _, r in sub.head(10).iterrows()
             ]
             if jml > 10:
@@ -118,15 +118,16 @@ def buat_tabel_top5(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
     )
     top_df.insert(0, 'Rank', [f"#{i}" for i in range(1, len(top_df) + 1)])
     top_df.columns = ['Rank', 'Nama Siswa', 'Seri TO', 'Skor']
-    top_df['Skor'] = top_df['Skor'].apply(lambda x: f"{x:g}")
+    top_df['Skor'] = top_df['Skor'].apply(lambda x: f"{round(x, 2):g}")
     return top_df
 
-def buat_tabel_klasemen(df_sumber: pd.DataFrame, sort_col: str = 'total_utbk') -> pd.DataFrame:
-    """Menyusun tabel klasemen peringkat ke bawah lengkap dengan skor per sub-tes."""
-    klasemen_df = df_sumber.sort_values(
-        by=[sort_col, 'total_utbk'],
-        ascending=[False, False]
-    ).reset_index(drop=True)
+def buat_tabel_klasemen_subtes(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
+    """Menyusun tabel klasemen peringkat ke bawah untuk satu sub-tes tertentu."""
+    klasemen_df = (
+        df_sumber[['nama', 'nama_to', col_db]]
+        .sort_values(by=col_db, ascending=False)
+        .reset_index(drop=True)
+    )
 
     rank_labels = []
     for i in range(1, len(klasemen_df) + 1):
@@ -139,27 +140,10 @@ def buat_tabel_klasemen(df_sumber: pd.DataFrame, sort_col: str = 'total_utbk') -
         else:
             rank_labels.append(str(i))
 
-    tampil_df = pd.DataFrame({
-        'Rank': rank_labels,
-        'NIS': klasemen_df['nis'],
-        'Nama Siswa': klasemen_df['nama'],
-        'Kategori': klasemen_df['kategori'],
-        'Seri TO': klasemen_df['nama_to'],
-        'Total UTBK': klasemen_df['total_utbk'].round(2),
-        'PU': klasemen_df['utbk_pu'],
-        'PK': klasemen_df['utbk_pk'],
-        'PPU': klasemen_df['utbk_ppu'],
-        'PBM': klasemen_df['utbk_pbm'],
-        'Lit. B. Indo': klasemen_df['utbk_lit_indo'],
-        'Lit. B. Ing': klasemen_df['utbk_lit_ing'],
-        'PM': klasemen_df['utbk_pm'],
-        'TKA B. Indo': klasemen_df['tka_b_indo'],
-        'TKA B. Ing': klasemen_df['tka_b_inggris'],
-        'TKA Math': klasemen_df['tka_math'],
-        'TKA Pilihan 1': klasemen_df['tka_mapel1_nilai'],
-        'TKA Pilihan 2': klasemen_df['tka_mapel2_nilai'],
-    })
-    return tampil_df
+    klasemen_df.insert(0, 'Rank', rank_labels)
+    klasemen_df.columns = ['Rank', 'Nama Siswa', 'Seri TO', 'Skor']
+    klasemen_df['Skor'] = klasemen_df['Skor'].apply(lambda x: f"{round(x, 2):g}")
+    return klasemen_df
 
 # DATA AWAL (60 RECORD)
 INITIAL_DATA_TO = [
@@ -408,7 +392,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
             "📋 Tabel Data Lengkap"
         ])
 
-        # --- TAB 1: DIAGRAM (PIE CHART SKALA 50, TOP 1-5 & KLASEMEN) ---
+        # --- TAB 1: DIAGRAM (PIE CHART SKALA 50, TOP 1-5 & KLASEMEN PER SUB-TES) ---
         with tab_diagram:
             st.subheader("🎯 Diagram Distribusi & Ketercapaian Skor per Sub-tes (Skala 50)")
 
@@ -491,6 +475,19 @@ if menu == "📊 Dashboard & Grafik Nilai":
                         rekap_rows.append(row_dict)
                     st.dataframe(pd.DataFrame(rekap_rows), use_container_width=True, hide_index=True)
 
+                    # Klasemen Peringkat Siswa Terpisah per Sub-tes (di Paling Bawah setelah Tabel Ringkasan)
+                    st.divider()
+                    st.subheader("🏆 Klasemen Peringkat Siswa per Sub-tes")
+                    for i in range(0, len(subtest_items), 3):
+                        cols_rank = st.columns(3)
+                        for j in range(3):
+                            if i + j < len(subtest_items):
+                                col_db, label_sub = subtest_items[i + j]
+                                with cols_rank[j]:
+                                    st.markdown(f"**📋 Klasemen {label_sub}**")
+                                    df_rank_sub = buat_tabel_klasemen_subtes(df_capai, col_db)
+                                    st.dataframe(df_rank_sub, use_container_width=True, hide_index=True, height=380)
+
                 else:
                     col_db = opsi_subtes_pie[mode_tampilan_pie]
                     counts_df = susun_data_pie_dengan_siswa(df_capai, col_db)
@@ -533,23 +530,11 @@ if menu == "📊 Dashboard & Grafik Nilai":
                         top_df = buat_tabel_top5(df_capai, col_db)
                         st.dataframe(top_df, use_container_width=True, hide_index=True)
 
-                # --- TABEL KLASEMEN PERINGKAT (PALING BAWAH SETELAH TABEL RINGKASAN) ---
-                st.divider()
-                st.subheader("🏆 Tabel Klasemen Peringkat Siswa & Skor per Sub-tes")
-
-                default_sort_label = mode_tampilan_pie if mode_tampilan_pie in opsi_subtes_pie else "Total / Rata-rata UTBK"
-                default_sort_idx = list(opsi_subtes_pie.keys()).index(default_sort_label)
-
-                sel_urut_klasemen = st.selectbox(
-                    "Urutkan Klasemen Berdasarkan",
-                    list(opsi_subtes_pie.keys()),
-                    index=default_sort_idx,
-                    key="sort_klasemen_diagram"
-                )
-
-                df_klasemen = buat_tabel_klasemen(df_capai, opsi_subtes_pie[sel_urut_klasemen])
-                tinggi_tabel = min(max(len(df_klasemen) * 36 + 42, 240), 760)
-                st.dataframe(df_klasemen, use_container_width=True, hide_index=True, height=tinggi_tabel)
+                    # Klasemen Peringkat Lengkap untuk Sub-tes yang Dipilih
+                    st.divider()
+                    st.subheader(f"🏆 Klasemen Peringkat Siswa — {mode_tampilan_pie}")
+                    df_rank_single = buat_tabel_klasemen_subtes(df_capai, col_db)
+                    st.dataframe(df_rank_single, use_container_width=True, hide_index=True, height=420)
 
         # --- TAB 2: GRAFIK UTBK ---
         with tab_utbk:
