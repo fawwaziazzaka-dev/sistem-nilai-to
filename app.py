@@ -3,6 +3,7 @@ import sqlite3
 import pandas as pd
 import plotly.express as px
 import hashlib
+import html
 from datetime import date
 
 # --- KONFIGURASI HALAMAN STREAMLIT ---
@@ -13,7 +14,7 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# --- INJEKSI CSS: LATAR BIRU TENANG, TERANG & TIPIS (SOFT ICE BLUE) ---
+# --- INJEKSI CSS: LATAR BIRU TENANG, TERANG & TIPIS + KLASEMEN TANPA GARIS ---
 st.markdown("""
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
@@ -53,7 +54,7 @@ st.markdown("""
         color: #1E293B;
     }
 
-    /* 30% SECONDARY SURFACE: Kartu putih bersih agar isi konten langsung menjadi fokus */
+    /* 30% SECONDARY SURFACE: Kartu putih bersih untuk grafik & ringkasan */
     [data-testid="stVerticalBlockBorderWrapper"] {
         background-color: #FFFFFF !important;
         border: 1px solid #D2E4F8 !important;
@@ -185,11 +186,87 @@ st.markdown("""
         margin-bottom: 0.35rem;
     }
 
-    /* Dataframe & Tabel */
-    [data-testid="stDataFrame"] {
-        border-radius: 10px;
-        overflow: hidden;
-        border: 1px solid #E2EDF9;
+    /* TABEL KLASEMEN TANPA GARIS (BORDERLESS & CLEAN) */
+    .klasemen-scroll {
+        overflow-y: auto;
+        border: none !important;
+        background: transparent !important;
+        padding-right: 4px;
+    }
+    .klasemen-scroll::-webkit-scrollbar {
+        width: 5px;
+    }
+    .klasemen-scroll::-webkit-scrollbar-thumb {
+        background: #CBDFF5;
+        border-radius: 999px;
+    }
+    table.klasemen-clean {
+        width: 100%;
+        border-collapse: collapse;
+        border: none !important;
+        background: transparent !important;
+        font-size: 0.86rem;
+    }
+    table.klasemen-clean thead th {
+        position: sticky;
+        top: 0;
+        background-color: #E4F0FD;
+        color: #0369A1;
+        font-weight: 700;
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        padding: 9px 12px;
+        text-align: left;
+        border: none !important;
+        z-index: 1;
+    }
+    table.klasemen-clean thead th:first-child {
+        border-top-left-radius: 8px;
+        border-bottom-left-radius: 8px;
+    }
+    table.klasemen-clean thead th:last-child {
+        text-align: right;
+        border-top-right-radius: 8px;
+        border-bottom-right-radius: 8px;
+    }
+    table.klasemen-clean tbody tr {
+        border: none !important;
+        transition: background-color 0.18s ease;
+    }
+    table.klasemen-clean tbody tr:nth-child(even) {
+        background-color: rgba(255, 255, 255, 0.45);
+    }
+    table.klasemen-clean tbody tr:hover {
+        background-color: rgba(255, 255, 255, 0.90);
+    }
+    table.klasemen-clean tbody td {
+        padding: 8px 12px;
+        border: none !important;
+        color: #1E293B;
+        vertical-align: middle;
+    }
+    table.klasemen-clean tbody td.col-rank {
+        font-weight: 700;
+        color: #0F172A;
+        width: 68px;
+        white-space: nowrap;
+    }
+    table.klasemen-clean tbody td.col-nama {
+        font-weight: 500;
+        color: #0F172A;
+    }
+    table.klasemen-clean tbody td.col-to {
+        color: #64748B;
+        font-size: 0.80rem;
+        white-space: nowrap;
+    }
+    table.klasemen-clean tbody td.col-skor {
+        text-align: right;
+        font-weight: 700;
+        color: #0284C7;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
     }
 
     /* Divider lembut */
@@ -277,7 +354,6 @@ def terapkan_gaya_plotly(fig, height: int = 340, is_pie: bool = False):
         )
     )
     if is_pie:
-        # Garis pemisah putih bersih di antara tiap irisan diagram
         fig.update_traces(marker=dict(line=dict(color="#FFFFFF", width=2)))
     else:
         fig.update_xaxes(
@@ -378,6 +454,35 @@ def buat_tabel_klasemen_subtes(df_sumber: pd.DataFrame, col_db: str) -> pd.DataF
     klasemen_df.columns = ['Rank', 'Nama Siswa', 'Seri TO', 'Skor']
     klasemen_df['Skor'] = klasemen_df['Skor'].apply(lambda x: f"{round(x, 2):g}")
     return klasemen_df
+
+def render_klasemen_tanpa_garis(df_klasemen: pd.DataFrame, height: int = 360):
+    """Merender tabel klasemen bersih tanpa garis pembatas atau bingkai luar."""
+    rows_html = []
+    for _, r in df_klasemen.iterrows():
+        rank_txt = html.escape(str(r['Rank']))
+        nama_txt = html.escape(str(r['Nama Siswa']))
+        to_txt = html.escape(str(r['Seri TO']))
+        skor_txt = html.escape(str(r['Skor']))
+        rows_html.append(
+            f"<tr>"
+            f"<td class='col-rank'>{rank_txt}</td>"
+            f"<td class='col-nama'>{nama_txt}</td>"
+            f"<td class='col-to'>{to_txt}</td>"
+            f"<td class='col-skor'>{skor_txt}</td>"
+            f"</tr>"
+        )
+
+    table_html = (
+        f"<div class='klasemen-scroll' style='max-height: {height}px;'>"
+        f"<table class='klasemen-clean'>"
+        f"<thead><tr>"
+        f"<th>Rank</th><th>Nama Siswa</th><th>Seri TO</th><th>Skor</th>"
+        f"</tr></thead>"
+        f"<tbody>{''.join(rows_html)}</tbody>"
+        f"</table>"
+        f"</div>"
+    )
+    st.markdown(table_html, unsafe_allow_html=True)
 
 # DATA AWAL (60 RECORD)
 INITIAL_DATA_TO = [
@@ -832,14 +937,13 @@ if menu == "📊 Dashboard & Grafik Nilai":
                             rekap_rows.append(row_dict)
                         st.dataframe(pd.DataFrame(rekap_rows), use_container_width=True, hide_index=True)
 
-                    # Klasemen Peringkat Siswa Terpisah (Rata-rata & per Sub-tes)
+                    # Klasemen Peringkat Siswa Terpisah (TANPA GARIS)
                     st.divider()
                     st.subheader("🏆 Klasemen Peringkat Siswa (Rata-rata & per Sub-tes)")
 
-                    with st.container(border=True):
-                        st.markdown("**🌟 Klasemen Utama: Rata-rata / Total Skor UTBK**")
-                        df_rank_avg = buat_tabel_klasemen_subtes(df_capai, 'total_utbk')
-                        st.dataframe(df_rank_avg, use_container_width=True, hide_index=True, height=340)
+                    st.markdown("**🌟 Klasemen Utama: Rata-rata / Total Skor UTBK**")
+                    df_rank_avg = buat_tabel_klasemen_subtes(df_capai, 'total_utbk')
+                    render_klasemen_tanpa_garis(df_rank_avg, height=340)
 
                     st.write("")
                     st.markdown("##### 📋 Klasemen per Sub-tes UTBK")
@@ -849,10 +953,10 @@ if menu == "📊 Dashboard & Grafik Nilai":
                             if i + j < len(subtest_items):
                                 col_db, label_sub = subtest_items[i + j]
                                 with cols_rank[j]:
-                                    with st.container(border=True):
-                                        st.markdown(f"**📋 Klasemen {label_sub}**")
-                                        df_rank_sub = buat_tabel_klasemen_subtes(df_capai, col_db)
-                                        st.dataframe(df_rank_sub, use_container_width=True, hide_index=True, height=360)
+                                    st.markdown(f"**📋 Klasemen {label_sub}**")
+                                    df_rank_sub = buat_tabel_klasemen_subtes(df_capai, col_db)
+                                    render_klasemen_tanpa_garis(df_rank_sub, height=360)
+                        st.write("")
 
                 else:
                     col_db = opsi_subtes_pie[mode_tampilan_pie]
@@ -910,10 +1014,9 @@ if menu == "📊 Dashboard & Grafik Nilai":
                             st.dataframe(top_df, use_container_width=True, hide_index=True)
 
                     st.divider()
-                    with st.container(border=True):
-                        st.subheader(f"🏆 Klasemen Peringkat Siswa — {mode_tampilan_pie}")
-                        df_rank_single = buat_tabel_klasemen_subtes(df_capai, col_db)
-                        st.dataframe(df_rank_single, use_container_width=True, hide_index=True, height=420)
+                    st.subheader(f"🏆 Klasemen Peringkat Siswa — {mode_tampilan_pie}")
+                    df_rank_single = buat_tabel_klasemen_subtes(df_capai, col_db)
+                    render_klasemen_tanpa_garis(df_rank_single, height=420)
 
         # --- TAB 2: GRAFIK UTBK ---
         with tab_utbk:
