@@ -9,8 +9,164 @@ from datetime import date
 st.set_page_config(
     page_title="Sistem Informasi Nilai TO, TKA & UTBK",
     page_icon="📊",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
+
+# --- INJEKSI CSS: TEORI WARNA (60-30-10) & TEORI TATA LETAK (GESTALT & 8-PT GRID) ---
+st.markdown("""
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+    /* 60% DOMINANT NEUTRAL: Kanvas Deep Midnight Slate agar mata tidak cepat lelah */
+    html, body, [class*="css"], .stApp {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        background-color: #0B1120;
+        color: #E2E8F0;
+    }
+
+    /* Ruang bernapas (Whitespace & 8-pt Grid System) */
+    .block-container {
+        padding-top: 1.75rem !important;
+        padding-bottom: 3rem !important;
+        padding-left: 2.25rem !important;
+        padding-right: 2.25rem !important;
+        max-width: 1480px;
+    }
+
+    /* Sidebar Elevated Surface */
+    [data-testid="stSidebar"] {
+        background-color: #0F172A !important;
+        border-right: 1px solid #1E293B;
+    }
+
+    /* 30% SECONDARY SURFACE: Kartu kontainer berbingkai (Gestalt Law of Enclosure) */
+    [data-testid="stVerticalBlockBorderWrapper"] {
+        background: linear-gradient(180deg, rgba(30, 41, 59, 0.72) 0%, rgba(15, 23, 42, 0.88) 100%);
+        border: 1px solid rgba(148, 163, 184, 0.16) !important;
+        border-radius: 16px !important;
+        padding: 1.15rem 1.25rem !important;
+        box-shadow: 0 10px 28px -8px rgba(2, 6, 23, 0.55);
+        transition: border-color 0.25s ease, transform 0.2s ease;
+    }
+
+    [data-testid="stVerticalBlockBorderWrapper"]:hover {
+        border-color: rgba(56, 189, 248, 0.35) !important;
+    }
+
+    /* Header Banner Utama (Visual Hierarchy Top Anchor) */
+    .dashboard-header {
+        background: linear-gradient(120deg, rgba(16, 185, 129, 0.14) 0%, rgba(14, 165, 233, 0.14) 50%, rgba(99, 102, 241, 0.12) 100%);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 16px;
+        padding: 1.35rem 1.75rem;
+        margin-bottom: 1.25rem;
+    }
+    .dashboard-title {
+        font-size: 1.65rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: #F8FAFC;
+        margin: 0;
+    }
+    .dashboard-subtitle {
+        font-size: 0.92rem;
+        color: #94A3B8;
+        margin-top: 0.3rem;
+        margin-bottom: 0;
+    }
+
+    /* Styling Tabs yang Modern & Proporsional */
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 8px;
+        background-color: #0F172A;
+        padding: 6px;
+        border-radius: 12px;
+        border: 1px solid #1E293B;
+    }
+    .stTabs [data-baseweb="tab"] {
+        height: 42px;
+        border-radius: 8px;
+        padding: 0 18px;
+        font-weight: 600;
+        font-size: 0.9rem;
+        color: #94A3B8;
+        border: none !important;
+        background-color: transparent;
+        transition: all 0.2s ease;
+    }
+    .stTabs [data-baseweb="tab"]:hover {
+        color: #F8FAFC;
+        background-color: rgba(51, 65, 85, 0.45);
+    }
+    .stTabs [aria-selected="true"] {
+        background: linear-gradient(90deg, rgba(16, 185, 129, 0.22), rgba(14, 165, 233, 0.22)) !important;
+        color: #38BDF8 !important;
+        border: 1px solid rgba(56, 189, 248, 0.35) !important;
+    }
+    .stTabs [data-baseweb="tab-highlight"] {
+        display: none;
+    }
+
+    /* Kartu KPI Kustom (Tabular Numbers agar sejajar presisi) */
+    .kpi-card {
+        background: rgba(15, 23, 42, 0.85);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        border-radius: 12px;
+        padding: 0.85rem 1rem;
+        text-align: left;
+    }
+    .kpi-label {
+        font-size: 0.76rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #94A3B8;
+        margin-bottom: 0.25rem;
+    }
+    .kpi-value {
+        font-size: 1.45rem;
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+        color: #F8FAFC;
+        line-height: 1.2;
+    }
+    .kpi-sub {
+        font-size: 0.75rem;
+        color: #34D399;
+        margin-top: 0.2rem;
+        font-weight: 500;
+    }
+
+    /* Judul Kartu Sub-tes */
+    .subtest-badge {
+        display: inline-block;
+        background: rgba(56, 189, 248, 0.12);
+        color: #38BDF8;
+        border: 1px solid rgba(56, 189, 248, 0.25);
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        padding: 2px 9px;
+        border-radius: 999px;
+        margin-bottom: 0.35rem;
+    }
+
+    /* Dataframe & Tabel */
+    [data-testid="stDataFrame"] {
+        border-radius: 10px;
+        overflow: hidden;
+    }
+
+    /* Divider lembut */
+    hr {
+        border-color: rgba(148, 163, 184, 0.14) !important;
+        margin-top: 1.5rem !important;
+        margin-bottom: 1.5rem !important;
+    }
+</style>
+""", unsafe_allow_html=True)
 
 # LIST MATA PELAJARAN PILIHAN TKA SMA
 DAFTAR_MAPEL_PILIHAN = [
@@ -32,7 +188,7 @@ DAFTAR_MAPEL_PILIHAN = [
     "Bahasa Korea"
 ]
 
-# KONFIGURASI RENTANG KETERCAPAIAN SKOR SKALA 50 (PIE / DONUT CHART)
+# KONFIGURASI RENTANG KETERCAPAIAN SKOR SKALA 50 (HARMONIOUS GRADIENT PALETTE)
 URUTAN_KATEGORI = [
     "≥ 800",
     "750 - 799",
@@ -46,18 +202,62 @@ URUTAN_KATEGORI = [
     "< 400"
 ]
 
+# Palet harmonis: Emerald-Teal (Tinggi) -> Azure-Indigo (Menengah) -> Amber-Muted Rose (Rendah)
 WARNA_KATEGORI = {
-    "≥ 800": "#059669",      # Hijau Tua
-    "750 - 799": "#10B981",  # Hijau Emerald
-    "700 - 749": "#0284C7",  # Biru Cerah
-    "650 - 699": "#3B82F6",  # Biru
-    "600 - 649": "#6366F1",  # Indigo
-    "550 - 599": "#8B5CF6",  # Ungu
-    "500 - 549": "#F59E0B",  # Kuning Emas
-    "450 - 499": "#F97316",  # Oranye
-    "400 - 449": "#EF4444",  # Merah
-    "< 400": "#991B1B"       # Merah Tua
+    "≥ 800": "#059669",      # Deep Emerald
+    "750 - 799": "#10B981",  # Mint Emerald
+    "700 - 749": "#14B8A6",  # Calm Teal
+    "650 - 699": "#0EA5E9",  # Sky Blue
+    "600 - 649": "#3B82F6",  # Royal Azure
+    "550 - 599": "#6366F1",  # Soft Indigo
+    "500 - 549": "#8B5CF6",  # Muted Violet
+    "450 - 499": "#F59E0B",  # Warm Amber
+    "400 - 449": "#F97316",  # Soft Tangerine
+    "< 400": "#E11D48"       # Muted Rose
 }
+
+# Palet harmonis untuk Line Chart (tidak menyilaukan di kanvas gelap)
+PALET_GARIS_HARMONIS = [
+    "#38BDF8", "#34D399", "#FBBF24", "#A78BFA",
+    "#F472B6", "#2DD4BF", "#FB923C", "#60A5FA"
+]
+
+def terapkan_gaya_plotly(fig, height: int = 340, is_pie: bool = False):
+    """Menyelaraskan tampilan grafik Plotly dengan kanvas kartu & teori warna."""
+    fig.update_layout(
+        template="plotly_dark",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="Inter, sans-serif", color="#E2E8F0", size=12),
+        title_font=dict(size=15, color="#F8FAFC"),
+        height=height,
+        legend=dict(
+            bgcolor="rgba(15, 23, 42, 0.55)",
+            bordercolor="rgba(148, 163, 184, 0.15)",
+            borderwidth=1,
+            font=dict(size=11, color="#CBD5E1")
+        ),
+        hoverlabel=dict(
+            bgcolor="#0F172A",
+            bordercolor="#38BDF8",
+            font=dict(family="Inter, sans-serif", size=12, color="#F8FAFC")
+        )
+    )
+    if is_pie:
+        # Garis pemisah #1E293B mencegah distorsi kontras antar-warna berdekatan
+        fig.update_traces(marker=dict(line=dict(color="#1E293B", width=2)))
+    else:
+        fig.update_xaxes(
+            showgrid=False,
+            linecolor="rgba(148, 163, 184, 0.25)",
+            tickfont=dict(color="#94A3B8")
+        )
+        fig.update_yaxes(
+            gridcolor="rgba(148, 163, 184, 0.10)",
+            zerolinecolor="rgba(148, 163, 184, 0.20)",
+            tickfont=dict(color="#94A3B8")
+        )
+    return fig
 
 def kategorikan_skor(nilai: float) -> str:
     if nilai >= 800:
@@ -116,7 +316,8 @@ def buat_tabel_top5(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
         .head(5)
         .reset_index(drop=True)
     )
-    top_df.insert(0, 'Rank', [f"#{i}" for i in range(1, len(top_df) + 1)])
+    medals = ["🥇 1", "🥈 2", "🥉 3", "#4", "#5"]
+    top_df.insert(0, 'Rank', medals[:len(top_df)])
     top_df.columns = ['Rank', 'Nama Siswa', 'Seri TO', 'Skor']
     top_df['Skor'] = top_df['Skor'].apply(lambda x: f"{round(x, 2):g}")
     return top_df
@@ -302,14 +503,13 @@ def logout():
     st.rerun()
 
 # --- SIDEBAR: STATUS AKSES & LOGIN ADMIN OPSIONAL ---
+st.sidebar.markdown("## 🎓 Portal Evaluasi TO")
 if st.session_state.logged_in:
-    st.sidebar.markdown(f"### 👤 Akun: **{st.session_state.email}**")
-    st.sidebar.markdown(f"**Hak Akses:** `{st.session_state.role.upper()}`")
+    st.sidebar.success(f"👤 **{st.session_state.email}** (`{st.session_state.role.upper()}`)")
     if st.sidebar.button("Logout 🚪", use_container_width=True):
         logout()
 else:
-    st.sidebar.markdown("### 👁️ Mode: **Pelihat (Publik)**")
-    st.sidebar.caption("Akses lihat grafik terbuka tanpa login.")
+    st.sidebar.info("👁️ Mode: **Pelihat (Publik)**")
     with st.sidebar.expander("🔐 Login Admin"):
         with st.form("sidebar_login_form"):
             email_input = st.text_input("Email / ID Admin", placeholder="fawwaz.i.azzaka")
@@ -339,7 +539,13 @@ menu = st.sidebar.radio("Navigasi Utama", menu_options)
 # 1. DASHBOARD & GRAFIK PERKEMBANGAN (READ)
 # ==========================================
 if menu == "📊 Dashboard & Grafik Nilai":
-    st.title("📈 Dashboard Rekap & Perkembangan Nilai TO")
+    # Header Banner Top Anchor (Z-Pattern Start)
+    st.markdown("""
+        <div class="dashboard-header">
+            <h1 class="dashboard-title">📈 Dashboard Rekap & Analisis Nilai Try Out</h1>
+            <p class="dashboard-subtitle">Visualisasi distribusi capaian skor skala 50, tren perkembangan UTBK & TKA, serta klasemen peringkat siswa.</p>
+        </div>
+    """, unsafe_allow_html=True)
 
     with get_connection() as conn:
         df = pd.read_sql_query("SELECT * FROM nilai_to ORDER BY tanggal ASC, id ASC", conn)
@@ -347,16 +553,18 @@ if menu == "📊 Dashboard & Grafik Nilai":
     if df.empty:
         st.warning("Belum ada data nilai TO yang tersimpan.")
     else:
-        f_col1, f_col2, f_col3 = st.columns(3)
-        with f_col1:
-            kategori_opt = ["Semua"] + sorted(df['kategori'].unique().tolist())
-            sel_kategori = st.selectbox("Filter Kategori TO", kategori_opt)
-        with f_col2:
-            siswa_opt = ["Semua Siswa"] + sorted(df['nama'].unique().tolist())
-            sel_siswa = st.selectbox("Filter Nama Siswa", siswa_opt)
-        with f_col3:
-            nis_opt = ["Semua NIS"] + sorted(df['nis'].unique().tolist())
-            sel_nis = st.selectbox("Filter NIS", nis_opt)
+        # Kontainer Filter Terpadu (Gestalt Law of Proximity & Enclosure)
+        with st.container(border=True):
+            f_col1, f_col2, f_col3 = st.columns(3)
+            with f_col1:
+                kategori_opt = ["Semua"] + sorted(df['kategori'].unique().tolist())
+                sel_kategori = st.selectbox("Filter Kategori TO", kategori_opt)
+            with f_col2:
+                siswa_opt = ["Semua Siswa"] + sorted(df['nama'].unique().tolist())
+                sel_siswa = st.selectbox("Filter Nama Siswa", siswa_opt)
+            with f_col3:
+                nis_opt = ["Semua NIS"] + sorted(df['nis'].unique().tolist())
+                sel_nis = st.selectbox("Filter NIS", nis_opt)
 
         filtered_df = df.copy()
         if sel_kategori != "Semua":
@@ -384,7 +592,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
             'utbk_pm': 'Penalaran Math (PM)'
         }
 
-        st.divider()
+        st.write("")
         tab_diagram, tab_utbk, tab_tka, tab_data = st.tabs([
             "🎯 Diagram",
             "📊 Grafik Perkembangan UTBK",
@@ -394,8 +602,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
 
         # --- TAB 1: DIAGRAM (HERO DONUT RATA-RATA, PIE SUB-TES, RINGKASAN & KLASEMEN) ---
         with tab_diagram:
-            st.subheader("🎯 Diagram Distribusi & Ketercapaian Skor (Skala 50)")
-
+            st.write("")
             opsi_subtes_pie = {
                 "Total / Rata-rata UTBK": "total_utbk",
                 **{v: k for k, v in utbk_labels.items()},
@@ -423,23 +630,21 @@ if menu == "📊 Dashboard & Grafik Nilai":
             else:
                 if mode_tampilan_pie == "Semua Sub-tes UTBK (Grid 7 Sub-tes)":
                     # ============================================================
-                    # HERO SPOTLIGHT: DIAGRAM BESAR RATA-RATA UTBK (EYE-CATCHING)
-                    # Menggunakan F-Pattern Top Anchor + Von Restorff Isolation +
-                    # Gestalt Donut Center Focal Point + Rule of Thirds (1.35 : 1)
+                    # HERO SPOTLIGHT: DIAGRAM BESAR RATA-RATA UTBK
                     # ============================================================
                     with st.container(border=True):
                         st.markdown(
                             f"""
                             <div style="
-                                background: linear-gradient(90deg, rgba(16,185,129,0.18) 0%, rgba(59,130,246,0.14) 55%, rgba(99,102,241,0.06) 100%);
-                                border-left: 5px solid #10B981;
+                                background: linear-gradient(90deg, rgba(16,185,129,0.16) 0%, rgba(56,189,248,0.12) 60%, rgba(99,102,241,0.05) 100%);
+                                border-left: 4px solid #10B981;
                                 padding: 12px 18px;
-                                border-radius: 8px;
-                                margin-bottom: 12px;
+                                border-radius: 10px;
+                                margin-bottom: 14px;
                             ">
-                                <span style="font-size: 1.25rem; font-weight: 700;">🌟 SOROTAN UTAMA: Diagram Besar Rata-rata Skor UTBK</span><br>
-                                <span style="font-size: 0.9rem; opacity: 0.85;">
-                                    Filter Aktif: <b>{sel_to_pie}</b> &bull; Total Data: <b>{len(df_capai)} record</b> &bull; Skala Interval 50 Poin
+                                <span style="font-size: 1.18rem; font-weight: 700; color: #F8FAFC;">🌟 Sorotan Utama: Distribusi Rata-rata Skor UTBK</span><br>
+                                <span style="font-size: 0.86rem; color: #94A3B8;">
+                                    Seri Aktif: <b style="color:#E2E8F0;">{sel_to_pie}</b> &bull; Sampel: <b style="color:#E2E8F0;">{len(df_capai)} record</b> &bull; Interval Skala 50
                                 </span>
                             </div>
                             """,
@@ -461,17 +666,17 @@ if menu == "📊 Dashboard & Grafik Nilai":
                                 active_avg,
                                 names='Kategori Skor',
                                 values='Jumlah',
-                                hole=0.48,
+                                hole=0.52,
                                 color='Kategori Skor',
                                 color_discrete_map=WARNA_KATEGORI,
                                 category_orders={'Kategori Skor': URUTAN_KATEGORI},
                                 custom_data=['Daftar Siswa'],
-                                title=f"Proporsi Ketercapaian Rata-rata UTBK ({sel_to_pie})"
+                                title=f"Proporsi Capaian Rata-rata UTBK ({sel_to_pie})"
                             )
                             fig_hero_avg.update_traces(
                                 textposition='inside',
                                 textinfo='percent+value',
-                                pull=[0.04 if i == 0 else 0 for i in range(len(active_avg))],
+                                pull=[0.035 if i == 0 else 0 for i in range(len(active_avg))],
                                 hovertemplate=(
                                     "<b>Rentang Rata-rata:</b> %{label}<br>"
                                     "<b>Jumlah:</b> %{value} data (%{percent})<br>"
@@ -479,27 +684,48 @@ if menu == "📊 Dashboard & Grafik Nilai":
                                 )
                             )
                             fig_hero_avg.update_layout(
-                                height=460,
-                                margin=dict(t=50, b=20, l=15, r=15),
+                                margin=dict(t=48, b=16, l=12, r=12),
                                 annotations=[
                                     dict(
-                                        text=f"Rata-rata<br><b>{mean_utbk:.2f}</b>",
+                                        text=f"<span style='font-size:13px; color:#94A3B8;'>Rata-rata</span><br><b style='font-size:24px; color:#F8FAFC;'>{mean_utbk:.2f}</b>",
                                         x=0.5,
                                         y=0.5,
-                                        font_size=19,
                                         showarrow=False
                                     )
                                 ]
                             )
+                            fig_hero_avg = terapkan_gaya_plotly(fig_hero_avg, height=450, is_pie=True)
                             st.plotly_chart(fig_hero_avg, use_container_width=True)
 
                         with col_hero_side:
-                            st.markdown("##### 📌 Ringkasan Statistik Rata-rata")
-                            m1, m2, m3 = st.columns(3)
-                            m1.metric("Rata-rata", f"{mean_utbk:.2f}")
-                            m2.metric("Tertinggi", f"{max_utbk:.2f}", delta=best_row['nama'].split()[0])
-                            m3.metric("Median", f"{median_utbk:.2f}")
+                            st.markdown("##### 📌 Statistik Utama")
+                            k1, k2, k3 = st.columns(3)
+                            with k1:
+                                st.markdown(f"""
+                                    <div class="kpi-card">
+                                        <div class="kpi-label">Rata-rata</div>
+                                        <div class="kpi-value" style="color:#38BDF8;">{mean_utbk:.2f}</div>
+                                        <div class="kpi-sub">Skor Mean</div>
+                                    </div>
+                                """, unsafe_allow_html=True)
+                            with k2:
+                                st.markdown(f"""
+                                    <div class="kpi-card">
+                                        <div class="kpi-label">Tertinggi</div>
+                                        <div class="kpi-value" style="color:#34D399;">{max_utbk:.2f}</div>
+                                        <div class="kpi-sub">🏆 {best_row['nama'].split()[0]}</div>
+                                    </div>
+                                """, unsafe_allow_html=True)
+                            with k3:
+                                st.markdown(f"""
+                                    <div class="kpi-card">
+                                        <div class="kpi-label">Median</div>
+                                        <div class="kpi-value" style="color:#A78BFA;">{median_utbk:.2f}</div>
+                                        <div class="kpi-sub">Nilai Tengah</div>
+                                    </div>
+                                """, unsafe_allow_html=True)
 
+                            st.write("")
                             st.markdown("##### 🏆 Top 1–5 Rata-rata UTBK")
                             top5_avg_df = buat_tabel_top5(df_capai, 'total_utbk')
                             st.dataframe(top5_avg_df, use_container_width=True, hide_index=True, height=215)
@@ -515,58 +741,77 @@ if menu == "📊 Dashboard & Grafik Nilai":
                                 col_db, label_sub = subtest_items[i + j]
                                 counts_df = susun_data_pie_dengan_siswa(df_capai, col_db)
                                 active_counts = counts_df[counts_df['Jumlah'] > 0]
+                                mean_sub = df_capai[col_db].mean()
 
                                 with cols[j]:
-                                    fig_pie = px.pie(
-                                        active_counts,
-                                        names='Kategori Skor',
-                                        values='Jumlah',
-                                        color='Kategori Skor',
-                                        color_discrete_map=WARNA_KATEGORI,
-                                        category_orders={'Kategori Skor': URUTAN_KATEGORI},
-                                        custom_data=['Daftar Siswa'],
-                                        title=label_sub
-                                    )
-                                    fig_pie.update_traces(
-                                        textposition='inside',
-                                        textinfo='percent+value',
-                                        hovertemplate=(
-                                            "<b>Rentang:</b> %{label}<br>"
-                                            "<b>Jumlah:</b> %{value} data (%{percent})<br>"
-                                            "<b>Siswa:</b>%{customdata[0]}<extra></extra>"
+                                    # Gestalt Law of Enclosure: Setiap kartu membungkus 1 diagram + Top 1-5
+                                    with st.container(border=True):
+                                        st.markdown(f"<span class='subtest-badge'>Sub-tes UTBK</span>", unsafe_allow_html=True)
+                                        fig_pie = px.pie(
+                                            active_counts,
+                                            names='Kategori Skor',
+                                            values='Jumlah',
+                                            hole=0.45,
+                                            color='Kategori Skor',
+                                            color_discrete_map=WARNA_KATEGORI,
+                                            category_orders={'Kategori Skor': URUTAN_KATEGORI},
+                                            custom_data=['Daftar Siswa'],
+                                            title=label_sub
                                         )
-                                    )
-                                    fig_pie.update_layout(margin=dict(t=45, b=10, l=10, r=10), height=340)
-                                    st.plotly_chart(fig_pie, use_container_width=True)
+                                        fig_pie.update_traces(
+                                            textposition='inside',
+                                            textinfo='percent+value',
+                                            hovertemplate=(
+                                                "<b>Rentang:</b> %{label}<br>"
+                                                "<b>Jumlah:</b> %{value} data (%{percent})<br>"
+                                                "<b>Siswa:</b>%{customdata[0]}<extra></extra>"
+                                            )
+                                        )
+                                        fig_pie.update_layout(
+                                            margin=dict(t=42, b=10, l=8, r=8),
+                                            annotations=[
+                                                dict(
+                                                    text=f"<span style='font-size:10px; color:#94A3B8;'>Mean</span><br><b style='font-size:15px; color:#F8FAFC;'>{mean_sub:.1f}</b>",
+                                                    x=0.5,
+                                                    y=0.5,
+                                                    showarrow=False
+                                                )
+                                            ]
+                                        )
+                                        fig_pie = terapkan_gaya_plotly(fig_pie, height=315, is_pie=True)
+                                        st.plotly_chart(fig_pie, use_container_width=True)
 
-                                    st.markdown(f"**🏆 Top 1–5 {label_sub}**")
-                                    top5_df = buat_tabel_top5(df_capai, col_db)
-                                    st.dataframe(top5_df, use_container_width=True, hide_index=True, height=212)
+                                        st.markdown(f"**🏆 Top 1–5 {label_sub}**")
+                                        top5_df = buat_tabel_top5(df_capai, col_db)
+                                        st.dataframe(top5_df, use_container_width=True, hide_index=True, height=212)
 
                     # Tabel Ringkasan Skala 50 (Rata-rata + 7 Sub-tes UTBK)
                     st.divider()
-                    st.markdown("##### 📊 Tabel Ringkasan Ketercapaian Skala 50 (Rata-rata & Sub-tes)")
-                    rekap_rows = []
-                    ringkasan_items = [("total_utbk", "⭐ Rata-rata / Total UTBK")] + list(utbk_labels.items())
-                    for col_db, label_sub in ringkasan_items:
-                        s_kat = df_capai[col_db].apply(kategorikan_skor)
-                        vc = s_kat.value_counts()
-                        row_dict = {"Kategori / Sub-tes": label_sub}
-                        for kat in URUTAN_KATEGORI:
-                            jml = int(vc.get(kat, 0))
-                            pct = (jml / len(df_capai) * 100) if len(df_capai) > 0 else 0
-                            row_dict[kat] = f"{jml} ({pct:.1f}%)"
-                        rekap_rows.append(row_dict)
-                    st.dataframe(pd.DataFrame(rekap_rows), use_container_width=True, hide_index=True)
+                    with st.container(border=True):
+                        st.markdown("##### 📊 Tabel Ringkasan Ketercapaian Skala 50 (Rata-rata & Sub-tes)")
+                        rekap_rows = []
+                        ringkasan_items = [("total_utbk", "⭐ Rata-rata / Total UTBK")] + list(utbk_labels.items())
+                        for col_db, label_sub in ringkasan_items:
+                            s_kat = df_capai[col_db].apply(kategorikan_skor)
+                            vc = s_kat.value_counts()
+                            row_dict = {"Kategori / Sub-tes": label_sub}
+                            for kat in URUTAN_KATEGORI:
+                                jml = int(vc.get(kat, 0))
+                                pct = (jml / len(df_capai) * 100) if len(df_capai) > 0 else 0
+                                row_dict[kat] = f"{jml} ({pct:.1f}%)"
+                            rekap_rows.append(row_dict)
+                        st.dataframe(pd.DataFrame(rekap_rows), use_container_width=True, hide_index=True)
 
                     # Klasemen Peringkat Siswa Terpisah (Rata-rata & per Sub-tes)
                     st.divider()
                     st.subheader("🏆 Klasemen Peringkat Siswa (Rata-rata & per Sub-tes)")
 
-                    st.markdown("**🌟 Klasemen Utama: Rata-rata / Total Skor UTBK**")
-                    df_rank_avg = buat_tabel_klasemen_subtes(df_capai, 'total_utbk')
-                    st.dataframe(df_rank_avg, use_container_width=True, hide_index=True, height=340)
+                    with st.container(border=True):
+                        st.markdown("**🌟 Klasemen Utama: Rata-rata / Total Skor UTBK**")
+                        df_rank_avg = buat_tabel_klasemen_subtes(df_capai, 'total_utbk')
+                        st.dataframe(df_rank_avg, use_container_width=True, hide_index=True, height=340)
 
+                    st.write("")
                     st.markdown("##### 📋 Klasemen per Sub-tes UTBK")
                     for i in range(0, len(subtest_items), 3):
                         cols_rank = st.columns(3)
@@ -574,9 +819,10 @@ if menu == "📊 Dashboard & Grafik Nilai":
                             if i + j < len(subtest_items):
                                 col_db, label_sub = subtest_items[i + j]
                                 with cols_rank[j]:
-                                    st.markdown(f"**📋 Klasemen {label_sub}**")
-                                    df_rank_sub = buat_tabel_klasemen_subtes(df_capai, col_db)
-                                    st.dataframe(df_rank_sub, use_container_width=True, hide_index=True, height=380)
+                                    with st.container(border=True):
+                                        st.markdown(f"**📋 Klasemen {label_sub}**")
+                                        df_rank_sub = buat_tabel_klasemen_subtes(df_capai, col_db)
+                                        st.dataframe(df_rank_sub, use_container_width=True, hide_index=True, height=360)
 
                 else:
                     col_db = opsi_subtes_pie[mode_tampilan_pie]
@@ -585,153 +831,163 @@ if menu == "📊 Dashboard & Grafik Nilai":
                     counts_df['Persentase (%)'] = (counts_df['Jumlah'] / total_n * 100).round(2) if total_n > 0 else 0.0
                     mean_single = df_capai[col_db].mean()
 
-                    col_p1, col_p2 = st.columns([3, 2])
-                    with col_p1:
-                        fig_pie_single = px.pie(
-                            counts_df[counts_df['Jumlah'] > 0],
-                            names='Kategori Skor',
-                            values='Jumlah',
-                            hole=0.45,
-                            color='Kategori Skor',
-                            color_discrete_map=WARNA_KATEGORI,
-                            category_orders={'Kategori Skor': URUTAN_KATEGORI},
-                            custom_data=['Daftar Siswa'],
-                            title=f"Distribusi Skala 50: {mode_tampilan_pie} ({sel_to_pie})"
-                        )
-                        fig_pie_single.update_traces(
-                            textposition='inside',
-                            textinfo='percent+label',
-                            hovertemplate=(
-                                "<b>Rentang:</b> %{label}<br>"
-                                "<b>Jumlah:</b> %{value} data (%{percent})<br>"
-                                "<b>Siswa:</b>%{customdata[0]}<extra></extra>"
+                    with st.container(border=True):
+                        col_p1, col_p2 = st.columns([3, 2])
+                        with col_p1:
+                            fig_pie_single = px.pie(
+                                counts_df[counts_df['Jumlah'] > 0],
+                                names='Kategori Skor',
+                                values='Jumlah',
+                                hole=0.48,
+                                color='Kategori Skor',
+                                color_discrete_map=WARNA_KATEGORI,
+                                category_orders={'Kategori Skor': URUTAN_KATEGORI},
+                                custom_data=['Daftar Siswa'],
+                                title=f"Distribusi Skala 50: {mode_tampilan_pie} ({sel_to_pie})"
                             )
-                        )
-                        fig_pie_single.update_layout(
-                            height=480,
-                            annotations=[
-                                dict(
-                                    text=f"Rata-rata<br><b>{mean_single:.2f}</b>",
-                                    x=0.5,
-                                    y=0.5,
-                                    font_size=18,
-                                    showarrow=False
+                            fig_pie_single.update_traces(
+                                textposition='inside',
+                                textinfo='percent+label',
+                                hovertemplate=(
+                                    "<b>Rentang:</b> %{label}<br>"
+                                    "<b>Jumlah:</b> %{value} data (%{percent})<br>"
+                                    "<b>Siswa:</b>%{customdata[0]}<extra></extra>"
                                 )
-                            ]
-                        )
-                        st.plotly_chart(fig_pie_single, use_container_width=True)
+                            )
+                            fig_pie_single.update_layout(
+                                annotations=[
+                                    dict(
+                                        text=f"<span style='font-size:12px; color:#94A3B8;'>Rata-rata</span><br><b style='font-size:20px; color:#F8FAFC;'>{mean_single:.2f}</b>",
+                                        x=0.5,
+                                        y=0.5,
+                                        showarrow=False
+                                    )
+                                ]
+                            )
+                            fig_pie_single = terapkan_gaya_plotly(fig_pie_single, height=460, is_pie=True)
+                            st.plotly_chart(fig_pie_single, use_container_width=True)
 
-                    with col_p2:
-                        st.markdown(f"##### Rincian Skala 50 ({mode_tampilan_pie})")
-                        st.dataframe(
-                            counts_df[['Kategori Skor', 'Jumlah', 'Persentase (%)']],
-                            use_container_width=True,
-                            hide_index=True
-                        )
+                        with col_p2:
+                            st.markdown(f"##### Rincian Skala 50 ({mode_tampilan_pie})")
+                            st.dataframe(
+                                counts_df[['Kategori Skor', 'Jumlah', 'Persentase (%)']],
+                                use_container_width=True,
+                                hide_index=True
+                            )
 
-                        st.markdown(f"##### 🏆 Top 1–5 {mode_tampilan_pie}")
-                        top_df = buat_tabel_top5(df_capai, col_db)
-                        st.dataframe(top_df, use_container_width=True, hide_index=True)
+                            st.markdown(f"##### 🏆 Top 1–5 {mode_tampilan_pie}")
+                            top_df = buat_tabel_top5(df_capai, col_db)
+                            st.dataframe(top_df, use_container_width=True, hide_index=True)
 
-                    # Klasemen Peringkat Lengkap untuk Sub-tes yang Dipilih
                     st.divider()
-                    st.subheader(f"🏆 Klasemen Peringkat Siswa — {mode_tampilan_pie}")
-                    df_rank_single = buat_tabel_klasemen_subtes(df_capai, col_db)
-                    st.dataframe(df_rank_single, use_container_width=True, hide_index=True, height=420)
+                    with st.container(border=True):
+                        st.subheader(f"🏆 Klasemen Peringkat Siswa — {mode_tampilan_pie}")
+                        df_rank_single = buat_tabel_klasemen_subtes(df_capai, col_db)
+                        st.dataframe(df_rank_single, use_container_width=True, hide_index=True, height=420)
 
         # --- TAB 2: GRAFIK UTBK ---
         with tab_utbk:
-            st.subheader("Grafik Garis Perkembangan Nilai UTBK")
+            st.write("")
+            with st.container(border=True):
+                st.subheader("📈 Tren Rata-Rata / Total Skor UTBK")
+                fig_total = px.line(
+                    filtered_df,
+                    x='nama_to',
+                    y='total_utbk',
+                    color='nama' if sel_siswa == "Semua Siswa" else None,
+                    color_discrete_sequence=PALET_GARIS_HARMONIS,
+                    text='total_utbk' if show_labels else None,
+                    markers=True,
+                    hover_data=['tanggal', 'nama', 'nis'],
+                    category_orders={'nama_to': urutan_to}
+                )
+                if show_labels:
+                    fig_total.update_traces(textposition="top center")
+                fig_total.update_layout(xaxis_title="Pelaksanaan TO", yaxis_title="Total Skor UTBK")
+                fig_total = terapkan_gaya_plotly(fig_total, height=420, is_pie=False)
+                st.plotly_chart(fig_total, use_container_width=True)
 
-            fig_total = px.line(
-                filtered_df,
-                x='nama_to',
-                y='total_utbk',
-                color='nama' if sel_siswa == "Semua Siswa" else None,
-                text='total_utbk' if show_labels else None,
-                markers=True,
-                hover_data=['tanggal', 'nama', 'nis'],
-                category_orders={'nama_to': urutan_to},
-                title="📈 Tren Rata-Rata / Total Skor UTBK"
-            )
-            if show_labels:
-                fig_total.update_traces(textposition="top center")
-            fig_total.update_layout(xaxis_title="Pelaksanaan TO", yaxis_title="Total Skor UTBK")
-            st.plotly_chart(fig_total, use_container_width=True)
+            st.write("")
+            with st.container(border=True):
+                st.subheader("🧩 Breakdown Perkembangan per Sub-tes UTBK")
+                df_utbk_melted = filtered_df.melt(
+                    id_vars=['tanggal', 'nama_to', 'nama', 'nis'],
+                    value_vars=utbk_sub_cols,
+                    var_name='Subtest UTBK',
+                    value_name='Skor'
+                )
+                df_utbk_melted['Subtest UTBK'] = df_utbk_melted['Subtest UTBK'].map(utbk_labels)
 
-            st.markdown("##### Breakdown Per Sub-tes UTBK")
-            df_utbk_melted = filtered_df.melt(
-                id_vars=['tanggal', 'nama_to', 'nama', 'nis'],
-                value_vars=utbk_sub_cols,
-                var_name='Subtest UTBK',
-                value_name='Skor'
-            )
-            df_utbk_melted['Subtest UTBK'] = df_utbk_melted['Subtest UTBK'].map(utbk_labels)
-
-            fig_utbk_sub = px.line(
-                df_utbk_melted,
-                x='nama_to',
-                y='Skor',
-                color='Subtest UTBK',
-                line_group='nama',
-                text='Skor' if show_labels else None,
-                markers=True,
-                hover_data=['tanggal', 'nama'],
-                category_orders={'nama_to': urutan_to},
-                title="Rincian Sub-tes UTBK"
-            )
-            if show_labels:
-                fig_utbk_sub.update_traces(textposition="top center")
-            fig_utbk_sub.update_layout(xaxis_title="Pelaksanaan TO", yaxis_title="Skor Sub-tes", hovermode="x unified")
-            st.plotly_chart(fig_utbk_sub, use_container_width=True)
+                fig_utbk_sub = px.line(
+                    df_utbk_melted,
+                    x='nama_to',
+                    y='Skor',
+                    color='Subtest UTBK',
+                    color_discrete_sequence=PALET_GARIS_HARMONIS,
+                    line_group='nama',
+                    text='Skor' if show_labels else None,
+                    markers=True,
+                    hover_data=['tanggal', 'nama'],
+                    category_orders={'nama_to': urutan_to}
+                )
+                if show_labels:
+                    fig_utbk_sub.update_traces(textposition="top center")
+                fig_utbk_sub.update_layout(xaxis_title="Pelaksanaan TO", yaxis_title="Skor Sub-tes", hovermode="x unified")
+                fig_utbk_sub = terapkan_gaya_plotly(fig_utbk_sub, height=430, is_pie=False)
+                st.plotly_chart(fig_utbk_sub, use_container_width=True)
 
         # --- TAB 3: GRAFIK TKA ---
         with tab_tka:
-            st.subheader("Grafik Garis Perkembangan Nilai TKA")
+            st.write("")
+            with st.container(border=True):
+                st.subheader(f"📉 Tren Nilai TKA — {sel_siswa if show_labels else 'Seluruh Siswa'}")
 
-            tka_records = []
-            for _, row in filtered_df.iterrows():
-                tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': 'B. Indonesia', 'Nilai': row['tka_b_indo']})
-                tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': 'B. Inggris', 'Nilai': row['tka_b_inggris']})
-                tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': 'Matematika', 'Nilai': row['tka_math']})
+                tka_records = []
+                for _, row in filtered_df.iterrows():
+                    tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': 'B. Indonesia', 'Nilai': row['tka_b_indo']})
+                    tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': 'B. Inggris', 'Nilai': row['tka_b_inggris']})
+                    tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': 'Matematika', 'Nilai': row['tka_math']})
 
-                m1_label = f"Pilihan 1 ({row['tka_mapel1_nama']})" if row['tka_mapel1_nama'] not in ('', '-') else "Mapel Pilihan 1"
-                tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': m1_label, 'Nilai': row['tka_mapel1_nilai']})
+                    m1_label = f"Pilihan 1 ({row['tka_mapel1_nama']})" if row['tka_mapel1_nama'] not in ('', '-') else "Mapel Pilihan 1"
+                    tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': m1_label, 'Nilai': row['tka_mapel1_nilai']})
 
-                m2_label = f"Pilihan 2 ({row['tka_mapel2_nama']})" if row['tka_mapel2_nama'] not in ('', '-') else "Mapel Pilihan 2"
-                tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': m2_label, 'Nilai': row['tka_mapel2_nilai']})
+                    m2_label = f"Pilihan 2 ({row['tka_mapel2_nama']})" if row['tka_mapel2_nama'] not in ('', '-') else "Mapel Pilihan 2"
+                    tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': m2_label, 'Nilai': row['tka_mapel2_nilai']})
 
-            df_tka_melted = pd.DataFrame(tka_records)
+                df_tka_melted = pd.DataFrame(tka_records)
 
-            fig_tka = px.line(
-                df_tka_melted,
-                x='nama_to',
-                y='Nilai',
-                color='Mata Pelajaran',
-                line_group='nama',
-                text='Nilai' if show_labels else None,
-                markers=True,
-                hover_data=['tanggal', 'nama'],
-                category_orders={'nama_to': urutan_to},
-                title=f"Tren Nilai TKA - {sel_siswa if show_labels else 'Seluruh Siswa'}"
-            )
-            if show_labels:
-                fig_tka.update_traces(textposition="top center")
-            fig_tka.update_layout(xaxis_title="Pelaksanaan TO", yaxis_title="Skor TKA", hovermode="x unified")
-            st.plotly_chart(fig_tka, use_container_width=True)
+                fig_tka = px.line(
+                    df_tka_melted,
+                    x='nama_to',
+                    y='Nilai',
+                    color='Mata Pelajaran',
+                    color_discrete_sequence=PALET_GARIS_HARMONIS,
+                    line_group='nama',
+                    text='Nilai' if show_labels else None,
+                    markers=True,
+                    hover_data=['tanggal', 'nama'],
+                    category_orders={'nama_to': urutan_to}
+                )
+                if show_labels:
+                    fig_tka.update_traces(textposition="top center")
+                fig_tka.update_layout(xaxis_title="Pelaksanaan TO", yaxis_title="Skor TKA", hovermode="x unified")
+                fig_tka = terapkan_gaya_plotly(fig_tka, height=440, is_pie=False)
+                st.plotly_chart(fig_tka, use_container_width=True)
 
         # --- TAB 4: TABEL DATA LENGKAP ---
         with tab_data:
-            st.subheader("Data Mentah Rekapitulasi TO")
-            st.dataframe(filtered_df, use_container_width=True)
+            st.write("")
+            with st.container(border=True):
+                st.subheader("📋 Data Mentah Rekapitulasi TO")
+                st.dataframe(filtered_df, use_container_width=True)
 
-            csv = filtered_df.to_csv(index=False).encode('utf-8')
-            st.download_button(
-                label="📥 Download Rekap Data (CSV)",
-                data=csv,
-                file_name=f"rekap_nilai_to_{date.today()}.csv",
-                mime='text/csv'
-            )
+                csv = filtered_df.to_csv(index=False).encode('utf-8')
+                st.download_button(
+                    label="📥 Download Rekap Data (CSV)",
+                    data=csv,
+                    file_name=f"rekap_nilai_to_{date.today()}.csv",
+                    mime='text/csv'
+                )
 
 # ==========================================
 # 2. TAMBAH DATA (CREATE - ADMIN ONLY)
