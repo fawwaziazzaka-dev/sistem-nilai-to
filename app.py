@@ -121,6 +121,46 @@ def buat_tabel_top5(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
     top_df['Skor'] = top_df['Skor'].apply(lambda x: f"{x:g}")
     return top_df
 
+def buat_tabel_klasemen(df_sumber: pd.DataFrame, sort_col: str = 'total_utbk') -> pd.DataFrame:
+    """Menyusun tabel klasemen peringkat ke bawah lengkap dengan skor per sub-tes."""
+    klasemen_df = df_sumber.sort_values(
+        by=[sort_col, 'total_utbk'],
+        ascending=[False, False]
+    ).reset_index(drop=True)
+
+    rank_labels = []
+    for i in range(1, len(klasemen_df) + 1):
+        if i == 1:
+            rank_labels.append("🥇 1")
+        elif i == 2:
+            rank_labels.append("🥈 2")
+        elif i == 3:
+            rank_labels.append("🥉 3")
+        else:
+            rank_labels.append(str(i))
+
+    tampil_df = pd.DataFrame({
+        'Rank': rank_labels,
+        'NIS': klasemen_df['nis'],
+        'Nama Siswa': klasemen_df['nama'],
+        'Kategori': klasemen_df['kategori'],
+        'Seri TO': klasemen_df['nama_to'],
+        'Total UTBK': klasemen_df['total_utbk'].round(2),
+        'PU': klasemen_df['utbk_pu'],
+        'PK': klasemen_df['utbk_pk'],
+        'PPU': klasemen_df['utbk_ppu'],
+        'PBM': klasemen_df['utbk_pbm'],
+        'Lit. B. Indo': klasemen_df['utbk_lit_indo'],
+        'Lit. B. Ing': klasemen_df['utbk_lit_ing'],
+        'PM': klasemen_df['utbk_pm'],
+        'TKA B. Indo': klasemen_df['tka_b_indo'],
+        'TKA B. Ing': klasemen_df['tka_b_inggris'],
+        'TKA Math': klasemen_df['tka_math'],
+        'TKA Pilihan 1': klasemen_df['tka_mapel1_nilai'],
+        'TKA Pilihan 2': klasemen_df['tka_mapel2_nilai'],
+    })
+    return tampil_df
+
 # DATA AWAL (60 RECORD)
 INITIAL_DATA_TO = [
     ('SISWA-01', 'Adnan Kautsar Elmuhariah', 'Eksternal', 'TO 1', '2026-09-01', 0.0, 0.0, 0.0, '-', 0.0, '-', 0.0, 466.0, 444.0, 535.0, 530.0, 595.0, 491.0, 386.0, 492.43),
@@ -368,7 +408,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
             "📋 Tabel Data Lengkap"
         ])
 
-        # --- TAB 1: DIAGRAM (PIE CHART SKALA 50 & TOP 1-5) ---
+        # --- TAB 1: DIAGRAM (PIE CHART SKALA 50, TOP 1-5 & KLASEMEN) ---
         with tab_diagram:
             st.subheader("🎯 Diagram Distribusi & Ketercapaian Skor per Sub-tes (Skala 50)")
 
@@ -492,6 +532,24 @@ if menu == "📊 Dashboard & Grafik Nilai":
                         st.markdown(f"##### 🏆 Top 1–5 {mode_tampilan_pie}")
                         top_df = buat_tabel_top5(df_capai, col_db)
                         st.dataframe(top_df, use_container_width=True, hide_index=True)
+
+                # --- TABEL KLASEMEN PERINGKAT (PALING BAWAH SETELAH TABEL RINGKASAN) ---
+                st.divider()
+                st.subheader("🏆 Tabel Klasemen Peringkat Siswa & Skor per Sub-tes")
+
+                default_sort_label = mode_tampilan_pie if mode_tampilan_pie in opsi_subtes_pie else "Total / Rata-rata UTBK"
+                default_sort_idx = list(opsi_subtes_pie.keys()).index(default_sort_label)
+
+                sel_urut_klasemen = st.selectbox(
+                    "Urutkan Klasemen Berdasarkan",
+                    list(opsi_subtes_pie.keys()),
+                    index=default_sort_idx,
+                    key="sort_klasemen_diagram"
+                )
+
+                df_klasemen = buat_tabel_klasemen(df_capai, opsi_subtes_pie[sel_urut_klasemen])
+                tinggi_tabel = min(max(len(df_klasemen) * 36 + 42, 240), 760)
+                st.dataframe(df_klasemen, use_container_width=True, hide_index=True, height=tinggi_tabel)
 
         # --- TAB 2: GRAFIK UTBK ---
         with tab_utbk:
