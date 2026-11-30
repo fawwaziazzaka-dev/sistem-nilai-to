@@ -81,6 +81,46 @@ def kategorikan_skor(nilai: float) -> str:
     else:
         return "< 400"
 
+def susun_data_pie_dengan_siswa(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
+    """Menyusun jumlah data per kategori skala 50 beserta daftar nama siswa untuk tooltip."""
+    temp = df_sumber[['nama', 'nama_to', col_db]].copy()
+    temp['Kategori Skor'] = temp[col_db].apply(kategorikan_skor)
+
+    rows = []
+    for kat in URUTAN_KATEGORI:
+        sub = temp[temp['Kategori Skor'] == kat].sort_values(by=col_db, ascending=False)
+        jml = len(sub)
+        if jml > 0:
+            daftar_item = [
+                f"• {r['nama']} ({r['nama_to']}: {r[col_db]:g})"
+                for _, r in sub.head(10).iterrows()
+            ]
+            if jml > 10:
+                daftar_item.append(f"• ...dan {jml - 10} lainnya")
+            daftar_str = "<br>" + "<br>".join(daftar_item)
+        else:
+            daftar_str = "-"
+
+        rows.append({
+            'Kategori Skor': kat,
+            'Jumlah': jml,
+            'Daftar Siswa': daftar_str
+        })
+    return pd.DataFrame(rows)
+
+def buat_tabel_top5(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
+    """Mengambil peringkat Top 1-5 siswa berdasarkan skor pada kolom sub-tes tertentu."""
+    top_df = (
+        df_sumber[['nama', 'nama_to', col_db]]
+        .sort_values(by=col_db, ascending=False)
+        .head(5)
+        .reset_index(drop=True)
+    )
+    top_df.insert(0, 'Rank', [f"#{i}" for i in range(1, len(top_df) + 1)])
+    top_df.columns = ['Rank', 'Nama Siswa', 'Seri TO', 'Skor']
+    top_df['Skor'] = top_df['Skor'].apply(lambda x: f"{x:g}")
+    return top_df
+
 # DATA AWAL (60 RECORD)
 INITIAL_DATA_TO = [
     ('SISWA-01', 'Adnan Kautsar Elmuhariah', 'Eksternal', 'TO 1', '2026-09-01', 0.0, 0.0, 0.0, '-', 0.0, '-', 0.0, 466.0, 444.0, 535.0, 530.0, 595.0, 491.0, 386.0, 492.43),
@@ -321,47 +361,137 @@ if menu == "📊 Dashboard & Grafik Nilai":
         }
 
         st.divider()
-        tab_tka, tab_utbk, tab_ketercapaian, tab_data = st.tabs([
-            "📉 Grafik Perkembangan TKA",
+        tab_diagram, tab_utbk, tab_tka, tab_data = st.tabs([
+            "🎯 Diagram",
             "📊 Grafik Perkembangan UTBK",
-            "🎯 Ketercapaian Skor (Skala 50)",
+            "📉 Grafik Perkembangan TKA",
             "📋 Tabel Data Lengkap"
         ])
 
-        # --- TAB 1: GRAFIK TKA ---
-        with tab_tka:
-            st.subheader("Grafik Garis Perkembangan Nilai TKA")
+        # --- TAB 1: DIAGRAM (PIE CHART SKALA 50 & TOP 1-5) ---
+        with tab_diagram:
+            st.subheader("🎯 Diagram Distribusi & Ketercapaian Skor per Sub-tes (Skala 50)")
 
-            tka_records = []
-            for _, row in filtered_df.iterrows():
-                tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': 'B. Indonesia', 'Nilai': row['tka_b_indo']})
-                tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': 'B. Inggris', 'Nilai': row['tka_b_inggris']})
-                tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': 'Matematika', 'Nilai': row['tka_math']})
+            opsi_subtes_pie = {
+                "Total / Rata-rata UTBK": "total_utbk",
+                **{v: k for k, v in utbk_labels.items()},
+                "TKA - B. Indonesia": "tka_b_indo",
+                "TKA - B. Inggris": "tka_b_inggris",
+                "TKA - Matematika": "tka_math"
+            }
 
-                m1_label = f"Pilihan 1 ({row['tka_mapel1_nama']})" if row['tka_mapel1_nama'] not in ('', '-') else "Mapel Pilihan 1"
-                tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': m1_label, 'Nilai': row['tka_mapel1_nilai']})
+            pc1, pc2 = st.columns(2)
+            with pc1:
+                sel_to_pie = st.selectbox("Filter Seri TO", ["Semua TO"] + urutan_to, key="pie_to_filter")
+            with pc2:
+                mode_tampilan_pie = st.selectbox(
+                    "Pilih Sub-tes / Mode Tampilan",
+                    ["Semua Sub-tes UTBK (Grid 7 Sub-tes)"] + list(opsi_subtes_pie.keys()),
+                    key="pie_subtest_filter"
+                )
 
-                m2_label = f"Pilihan 2 ({row['tka_mapel2_nama']})" if row['tka_mapel2_nama'] not in ('', '-') else "Mapel Pilihan 2"
-                tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': m2_label, 'Nilai': row['tka_mapel2_nilai']})
+            df_capai = filtered_df.copy()
+            if sel_to_pie != "Semua TO":
+                df_capai = df_capai[df_capai['nama_to'] == sel_to_pie]
 
-            df_tka_melted = pd.DataFrame(tka_records)
+            if df_capai.empty:
+                st.info("Tidak ada data pada seri TO yang dipilih.")
+            else:
+                if mode_tampilan_pie == "Semua Sub-tes UTBK (Grid 7 Sub-tes)":
+                    st.markdown(f"**Proporsi Ketercapaian 7 Sub-tes UTBK (Skala 50)** — `{sel_to_pie}` | Total Record: **{len(df_capai)}**")
 
-            fig_tka = px.line(
-                df_tka_melted,
-                x='nama_to',
-                y='Nilai',
-                color='Mata Pelajaran',
-                line_group='nama',
-                text='Nilai' if show_labels else None,
-                markers=True,
-                hover_data=['tanggal', 'nama'],
-                category_orders={'nama_to': urutan_to},
-                title=f"Tren Nilai TKA - {sel_siswa if show_labels else 'Seluruh Siswa'}"
-            )
-            if show_labels:
-                fig_tka.update_traces(textposition="top center")
-            fig_tka.update_layout(xaxis_title="Pelaksanaan TO", yaxis_title="Skor TKA", hovermode="x unified")
-            st.plotly_chart(fig_tka, use_container_width=True)
+                    subtest_items = list(utbk_labels.items())
+                    for i in range(0, len(subtest_items), 3):
+                        cols = st.columns(3)
+                        for j in range(3):
+                            if i + j < len(subtest_items):
+                                col_db, label_sub = subtest_items[i + j]
+                                counts_df = susun_data_pie_dengan_siswa(df_capai, col_db)
+                                active_counts = counts_df[counts_df['Jumlah'] > 0]
+
+                                with cols[j]:
+                                    fig_pie = px.pie(
+                                        active_counts,
+                                        names='Kategori Skor',
+                                        values='Jumlah',
+                                        color='Kategori Skor',
+                                        color_discrete_map=WARNA_KATEGORI,
+                                        category_orders={'Kategori Skor': URUTAN_KATEGORI},
+                                        custom_data=['Daftar Siswa'],
+                                        title=label_sub
+                                    )
+                                    fig_pie.update_traces(
+                                        textposition='inside',
+                                        textinfo='percent+value',
+                                        hovertemplate=(
+                                            "<b>Rentang:</b> %{label}<br>"
+                                            "<b>Jumlah:</b> %{value} data (%{percent})<br>"
+                                            "<b>Siswa:</b>%{customdata[0]}<extra></extra>"
+                                        )
+                                    )
+                                    fig_pie.update_layout(margin=dict(t=45, b=10, l=10, r=10), height=340)
+                                    st.plotly_chart(fig_pie, use_container_width=True)
+
+                                    st.markdown(f"**🏆 Top 1–5 {label_sub}**")
+                                    top5_df = buat_tabel_top5(df_capai, col_db)
+                                    st.dataframe(top5_df, use_container_width=True, hide_index=True, height=212)
+
+                    # Tabel Ringkasan Skala 50 di Seluruh Sub-tes UTBK
+                    st.divider()
+                    st.markdown("##### 📊 Tabel Ringkasan Ketercapaian Skala 50 per Sub-tes")
+                    rekap_rows = []
+                    for col_db, label_sub in utbk_labels.items():
+                        s_kat = df_capai[col_db].apply(kategorikan_skor)
+                        vc = s_kat.value_counts()
+                        row_dict = {"Sub-tes UTBK": label_sub}
+                        for kat in URUTAN_KATEGORI:
+                            jml = int(vc.get(kat, 0))
+                            pct = (jml / len(df_capai) * 100) if len(df_capai) > 0 else 0
+                            row_dict[kat] = f"{jml} ({pct:.1f}%)"
+                        rekap_rows.append(row_dict)
+                    st.dataframe(pd.DataFrame(rekap_rows), use_container_width=True, hide_index=True)
+
+                else:
+                    col_db = opsi_subtes_pie[mode_tampilan_pie]
+                    counts_df = susun_data_pie_dengan_siswa(df_capai, col_db)
+                    total_n = counts_df['Jumlah'].sum()
+                    counts_df['Persentase (%)'] = (counts_df['Jumlah'] / total_n * 100).round(2) if total_n > 0 else 0.0
+
+                    col_p1, col_p2 = st.columns([3, 2])
+                    with col_p1:
+                        fig_pie_single = px.pie(
+                            counts_df[counts_df['Jumlah'] > 0],
+                            names='Kategori Skor',
+                            values='Jumlah',
+                            color='Kategori Skor',
+                            color_discrete_map=WARNA_KATEGORI,
+                            category_orders={'Kategori Skor': URUTAN_KATEGORI},
+                            custom_data=['Daftar Siswa'],
+                            title=f"Distribusi Skala 50: {mode_tampilan_pie} ({sel_to_pie})"
+                        )
+                        fig_pie_single.update_traces(
+                            textposition='inside',
+                            textinfo='percent+label',
+                            hovertemplate=(
+                                "<b>Rentang:</b> %{label}<br>"
+                                "<b>Jumlah:</b> %{value} data (%{percent})<br>"
+                                "<b>Siswa:</b>%{customdata[0]}<extra></extra>"
+                            )
+                        )
+                        fig_pie_single.update_layout(height=480)
+                        st.plotly_chart(fig_pie_single, use_container_width=True)
+
+                    with col_p2:
+                        st.markdown(f"##### Rincian Skala 50 ({mode_tampilan_pie})")
+                        st.dataframe(
+                            counts_df[['Kategori Skor', 'Jumlah', 'Persentase (%)']],
+                            use_container_width=True,
+                            hide_index=True
+                        )
+
+                        st.markdown(f"##### 🏆 Top 1–5 {mode_tampilan_pie}")
+                        top_df = buat_tabel_top5(df_capai, col_db)
+                        st.dataframe(top_df, use_container_width=True, hide_index=True)
 
         # --- TAB 2: GRAFIK UTBK ---
         with tab_utbk:
@@ -409,111 +539,40 @@ if menu == "📊 Dashboard & Grafik Nilai":
             fig_utbk_sub.update_layout(xaxis_title="Pelaksanaan TO", yaxis_title="Skor Sub-tes", hovermode="x unified")
             st.plotly_chart(fig_utbk_sub, use_container_width=True)
 
-        # --- TAB 3: KETERCAPAIAN SKOR SKALA 50 (PIE CHART) ---
-        with tab_ketercapaian:
-            st.subheader("🎯 Analisis Distribusi & Ketercapaian Skor per Sub-tes (Skala 50)")
+        # --- TAB 3: GRAFIK TKA ---
+        with tab_tka:
+            st.subheader("Grafik Garis Perkembangan Nilai TKA")
 
-            opsi_subtes_pie = {
-                "Total / Rata-rata UTBK": "total_utbk",
-                **{v: k for k, v in utbk_labels.items()},
-                "TKA - B. Indonesia": "tka_b_indo",
-                "TKA - B. Inggris": "tka_b_inggris",
-                "TKA - Matematika": "tka_math"
-            }
+            tka_records = []
+            for _, row in filtered_df.iterrows():
+                tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': 'B. Indonesia', 'Nilai': row['tka_b_indo']})
+                tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': 'B. Inggris', 'Nilai': row['tka_b_inggris']})
+                tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': 'Matematika', 'Nilai': row['tka_math']})
 
-            pc1, pc2 = st.columns(2)
-            with pc1:
-                sel_to_pie = st.selectbox("Filter Seri TO", ["Semua TO"] + urutan_to, key="pie_to_filter")
-            with pc2:
-                mode_tampilan_pie = st.selectbox(
-                    "Pilih Sub-tes / Mode Tampilan",
-                    ["Semua Sub-tes UTBK (Grid 7 Sub-tes)"] + list(opsi_subtes_pie.keys()),
-                    key="pie_subtest_filter"
-                )
+                m1_label = f"Pilihan 1 ({row['tka_mapel1_nama']})" if row['tka_mapel1_nama'] not in ('', '-') else "Mapel Pilihan 1"
+                tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': m1_label, 'Nilai': row['tka_mapel1_nilai']})
 
-            df_capai = filtered_df.copy()
-            if sel_to_pie != "Semua TO":
-                df_capai = df_capai[df_capai['nama_to'] == sel_to_pie]
+                m2_label = f"Pilihan 2 ({row['tka_mapel2_nama']})" if row['tka_mapel2_nama'] not in ('', '-') else "Mapel Pilihan 2"
+                tka_records.append({'nama_to': row['nama_to'], 'nama': row['nama'], 'tanggal': row['tanggal'], 'Mata Pelajaran': m2_label, 'Nilai': row['tka_mapel2_nilai']})
 
-            if df_capai.empty:
-                st.info("Tidak ada data pada seri TO yang dipilih.")
-            else:
-                if mode_tampilan_pie == "Semua Sub-tes UTBK (Grid 7 Sub-tes)":
-                    st.markdown(f"**Proporsi Ketercapaian 7 Sub-tes UTBK (Skala 50)** — `{sel_to_pie}` | Total Record: **{len(df_capai)}**")
+            df_tka_melted = pd.DataFrame(tka_records)
 
-                    subtest_items = list(utbk_labels.items())
-                    for i in range(0, len(subtest_items), 3):
-                        cols = st.columns(3)
-                        for j in range(3):
-                            if i + j < len(subtest_items):
-                                col_db, label_sub = subtest_items[i + j]
-                                s_kat = df_capai[col_db].apply(kategorikan_skor)
-                                counts_df = s_kat.value_counts().reset_index()
-                                counts_df.columns = ['Kategori Skor', 'Jumlah']
-
-                                fig_pie = px.pie(
-                                    counts_df,
-                                    names='Kategori Skor',
-                                    values='Jumlah',
-                                    color='Kategori Skor',
-                                    color_discrete_map=WARNA_KATEGORI,
-                                    category_orders={'Kategori Skor': URUTAN_KATEGORI},
-                                    title=label_sub
-                                )
-                                fig_pie.update_traces(textposition='inside', textinfo='percent+value')
-                                fig_pie.update_layout(margin=dict(t=45, b=10, l=10, r=10), height=360)
-                                cols[j].plotly_chart(fig_pie, use_container_width=True)
-
-                    # Tabel Ringkasan Skala 50 di Seluruh Sub-tes UTBK
-                    st.divider()
-                    st.markdown("##### 📊 Tabel Ringkasan Ketercapaian Skala 50 per Sub-tes")
-                    rekap_rows = []
-                    for col_db, label_sub in utbk_labels.items():
-                        s_kat = df_capai[col_db].apply(kategorikan_skor)
-                        vc = s_kat.value_counts()
-                        row_dict = {"Sub-tes UTBK": label_sub}
-                        for kat in URUTAN_KATEGORI:
-                            jml = int(vc.get(kat, 0))
-                            pct = (jml / len(df_capai) * 100) if len(df_capai) > 0 else 0
-                            row_dict[kat] = f"{jml} ({pct:.1f}%)"
-                        rekap_rows.append(row_dict)
-                    st.dataframe(pd.DataFrame(rekap_rows), use_container_width=True, hide_index=True)
-
-                else:
-                    col_db = opsi_subtes_pie[mode_tampilan_pie]
-                    s_kat = df_capai[col_db].apply(kategorikan_skor)
-                    vc = s_kat.value_counts()
-
-                    counts_df = pd.DataFrame({
-                        'Kategori Skor': URUTAN_KATEGORI,
-                        'Jumlah': [int(vc.get(kat, 0)) for kat in URUTAN_KATEGORI]
-                    })
-                    total_n = counts_df['Jumlah'].sum()
-                    counts_df['Persentase (%)'] = (counts_df['Jumlah'] / total_n * 100).round(2) if total_n > 0 else 0.0
-
-                    col_p1, col_p2 = st.columns([3, 2])
-                    with col_p1:
-                        fig_pie_single = px.pie(
-                            counts_df[counts_df['Jumlah'] > 0],
-                            names='Kategori Skor',
-                            values='Jumlah',
-                            color='Kategori Skor',
-                            color_discrete_map=WARNA_KATEGORI,
-                            category_orders={'Kategori Skor': URUTAN_KATEGORI},
-                            title=f"Distribusi Skala 50: {mode_tampilan_pie} ({sel_to_pie})"
-                        )
-                        fig_pie_single.update_traces(textposition='inside', textinfo='percent+label')
-                        fig_pie_single.update_layout(height=480)
-                        st.plotly_chart(fig_pie_single, use_container_width=True)
-
-                    with col_p2:
-                        st.markdown(f"##### Rincian Skala 50 ({mode_tampilan_pie})")
-                        st.dataframe(counts_df, use_container_width=True, hide_index=True)
-
-                        st.markdown("##### 🏆 Top 5 Skor Tertinggi pada Filter Ini")
-                        top_df = df_capai[['nama', 'nama_to', col_db]].sort_values(by=col_db, ascending=False).head(5)
-                        top_df.columns = ['Nama Siswa', 'Seri TO', 'Skor']
-                        st.dataframe(top_df, use_container_width=True, hide_index=True)
+            fig_tka = px.line(
+                df_tka_melted,
+                x='nama_to',
+                y='Nilai',
+                color='Mata Pelajaran',
+                line_group='nama',
+                text='Nilai' if show_labels else None,
+                markers=True,
+                hover_data=['tanggal', 'nama'],
+                category_orders={'nama_to': urutan_to},
+                title=f"Tren Nilai TKA - {sel_siswa if show_labels else 'Seluruh Siswa'}"
+            )
+            if show_labels:
+                fig_tka.update_traces(textposition="top center")
+            fig_tka.update_layout(xaxis_title="Pelaksanaan TO", yaxis_title="Skor TKA", hovermode="x unified")
+            st.plotly_chart(fig_tka, use_container_width=True)
 
         # --- TAB 4: TABEL DATA LENGKAP ---
         with tab_data:
