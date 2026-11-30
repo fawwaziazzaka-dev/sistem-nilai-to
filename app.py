@@ -32,7 +32,7 @@ DAFTAR_MAPEL_PILIHAN = [
     "Bahasa Korea"
 ]
 
-# KONFIGURASI RENTANG KETERCAPAIAN SKOR SKALA 50 (PIE CHART)
+# KONFIGURASI RENTANG KETERCAPAIAN SKOR SKALA 50 (PIE / DONUT CHART)
 URUTAN_KATEGORI = [
     "≥ 800",
     "750 - 799",
@@ -122,7 +122,7 @@ def buat_tabel_top5(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
     return top_df
 
 def buat_tabel_klasemen_subtes(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
-    """Menyusun tabel klasemen peringkat ke bawah untuk satu sub-tes tertentu."""
+    """Menyusun tabel klasemen peringkat ke bawah untuk satu sub-tes / kategori tertentu."""
     klasemen_df = (
         df_sumber[['nama', 'nama_to', col_db]]
         .sort_values(by=col_db, ascending=False)
@@ -392,9 +392,9 @@ if menu == "📊 Dashboard & Grafik Nilai":
             "📋 Tabel Data Lengkap"
         ])
 
-        # --- TAB 1: DIAGRAM (PIE CHART SKALA 50, TOP 1-5 & KLASEMEN PER SUB-TES) ---
+        # --- TAB 1: DIAGRAM (HERO DONUT RATA-RATA, PIE SUB-TES, RINGKASAN & KLASEMEN) ---
         with tab_diagram:
-            st.subheader("🎯 Diagram Distribusi & Ketercapaian Skor per Sub-tes (Skala 50)")
+            st.subheader("🎯 Diagram Distribusi & Ketercapaian Skor (Skala 50)")
 
             opsi_subtes_pie = {
                 "Total / Rata-rata UTBK": "total_utbk",
@@ -422,7 +422,90 @@ if menu == "📊 Dashboard & Grafik Nilai":
                 st.info("Tidak ada data pada seri TO yang dipilih.")
             else:
                 if mode_tampilan_pie == "Semua Sub-tes UTBK (Grid 7 Sub-tes)":
-                    st.markdown(f"**Proporsi Ketercapaian 7 Sub-tes UTBK (Skala 50)** — `{sel_to_pie}` | Total Record: **{len(df_capai)}**")
+                    # ============================================================
+                    # HERO SPOTLIGHT: DIAGRAM BESAR RATA-RATA UTBK (EYE-CATCHING)
+                    # Menggunakan F-Pattern Top Anchor + Von Restorff Isolation +
+                    # Gestalt Donut Center Focal Point + Rule of Thirds (1.35 : 1)
+                    # ============================================================
+                    with st.container(border=True):
+                        st.markdown(
+                            f"""
+                            <div style="
+                                background: linear-gradient(90deg, rgba(16,185,129,0.18) 0%, rgba(59,130,246,0.14) 55%, rgba(99,102,241,0.06) 100%);
+                                border-left: 5px solid #10B981;
+                                padding: 12px 18px;
+                                border-radius: 8px;
+                                margin-bottom: 12px;
+                            ">
+                                <span style="font-size: 1.25rem; font-weight: 700;">🌟 SOROTAN UTAMA: Diagram Besar Rata-rata Skor UTBK</span><br>
+                                <span style="font-size: 0.9rem; opacity: 0.85;">
+                                    Filter Aktif: <b>{sel_to_pie}</b> &bull; Total Data: <b>{len(df_capai)} record</b> &bull; Skala Interval 50 Poin
+                                </span>
+                            </div>
+                            """,
+                            unsafe_allow_html=True
+                        )
+
+                        mean_utbk = df_capai['total_utbk'].mean()
+                        max_utbk = df_capai['total_utbk'].max()
+                        median_utbk = df_capai['total_utbk'].median()
+                        best_row = df_capai.loc[df_capai['total_utbk'].idxmax()]
+
+                        counts_avg = susun_data_pie_dengan_siswa(df_capai, 'total_utbk')
+                        active_avg = counts_avg[counts_avg['Jumlah'] > 0]
+
+                        col_hero_chart, col_hero_side = st.columns([1.35, 1])
+
+                        with col_hero_chart:
+                            fig_hero_avg = px.pie(
+                                active_avg,
+                                names='Kategori Skor',
+                                values='Jumlah',
+                                hole=0.48,
+                                color='Kategori Skor',
+                                color_discrete_map=WARNA_KATEGORI,
+                                category_orders={'Kategori Skor': URUTAN_KATEGORI},
+                                custom_data=['Daftar Siswa'],
+                                title=f"Proporsi Ketercapaian Rata-rata UTBK ({sel_to_pie})"
+                            )
+                            fig_hero_avg.update_traces(
+                                textposition='inside',
+                                textinfo='percent+value',
+                                pull=[0.04 if i == 0 else 0 for i in range(len(active_avg))],
+                                hovertemplate=(
+                                    "<b>Rentang Rata-rata:</b> %{label}<br>"
+                                    "<b>Jumlah:</b> %{value} data (%{percent})<br>"
+                                    "<b>Siswa:</b>%{customdata[0]}<extra></extra>"
+                                )
+                            )
+                            fig_hero_avg.update_layout(
+                                height=460,
+                                margin=dict(t=50, b=20, l=15, r=15),
+                                annotations=[
+                                    dict(
+                                        text=f"Rata-rata<br><b>{mean_utbk:.2f}</b>",
+                                        x=0.5,
+                                        y=0.5,
+                                        font_size=19,
+                                        showarrow=False
+                                    )
+                                ]
+                            )
+                            st.plotly_chart(fig_hero_avg, use_container_width=True)
+
+                        with col_hero_side:
+                            st.markdown("##### 📌 Ringkasan Statistik Rata-rata")
+                            m1, m2, m3 = st.columns(3)
+                            m1.metric("Rata-rata", f"{mean_utbk:.2f}")
+                            m2.metric("Tertinggi", f"{max_utbk:.2f}", delta=best_row['nama'].split()[0])
+                            m3.metric("Median", f"{median_utbk:.2f}")
+
+                            st.markdown("##### 🏆 Top 1–5 Rata-rata UTBK")
+                            top5_avg_df = buat_tabel_top5(df_capai, 'total_utbk')
+                            st.dataframe(top5_avg_df, use_container_width=True, hide_index=True, height=215)
+
+                    st.divider()
+                    st.markdown(f"#### 🧩 Rincian Diagram 7 Sub-tes UTBK (Skala 50) — `{sel_to_pie}`")
 
                     subtest_items = list(utbk_labels.items())
                     for i in range(0, len(subtest_items), 3):
@@ -460,14 +543,15 @@ if menu == "📊 Dashboard & Grafik Nilai":
                                     top5_df = buat_tabel_top5(df_capai, col_db)
                                     st.dataframe(top5_df, use_container_width=True, hide_index=True, height=212)
 
-                    # Tabel Ringkasan Skala 50 di Seluruh Sub-tes UTBK
+                    # Tabel Ringkasan Skala 50 (Rata-rata + 7 Sub-tes UTBK)
                     st.divider()
-                    st.markdown("##### 📊 Tabel Ringkasan Ketercapaian Skala 50 per Sub-tes")
+                    st.markdown("##### 📊 Tabel Ringkasan Ketercapaian Skala 50 (Rata-rata & Sub-tes)")
                     rekap_rows = []
-                    for col_db, label_sub in utbk_labels.items():
+                    ringkasan_items = [("total_utbk", "⭐ Rata-rata / Total UTBK")] + list(utbk_labels.items())
+                    for col_db, label_sub in ringkasan_items:
                         s_kat = df_capai[col_db].apply(kategorikan_skor)
                         vc = s_kat.value_counts()
-                        row_dict = {"Sub-tes UTBK": label_sub}
+                        row_dict = {"Kategori / Sub-tes": label_sub}
                         for kat in URUTAN_KATEGORI:
                             jml = int(vc.get(kat, 0))
                             pct = (jml / len(df_capai) * 100) if len(df_capai) > 0 else 0
@@ -475,9 +559,15 @@ if menu == "📊 Dashboard & Grafik Nilai":
                         rekap_rows.append(row_dict)
                     st.dataframe(pd.DataFrame(rekap_rows), use_container_width=True, hide_index=True)
 
-                    # Klasemen Peringkat Siswa Terpisah per Sub-tes (di Paling Bawah setelah Tabel Ringkasan)
+                    # Klasemen Peringkat Siswa Terpisah (Rata-rata & per Sub-tes)
                     st.divider()
-                    st.subheader("🏆 Klasemen Peringkat Siswa per Sub-tes")
+                    st.subheader("🏆 Klasemen Peringkat Siswa (Rata-rata & per Sub-tes)")
+
+                    st.markdown("**🌟 Klasemen Utama: Rata-rata / Total Skor UTBK**")
+                    df_rank_avg = buat_tabel_klasemen_subtes(df_capai, 'total_utbk')
+                    st.dataframe(df_rank_avg, use_container_width=True, hide_index=True, height=340)
+
+                    st.markdown("##### 📋 Klasemen per Sub-tes UTBK")
                     for i in range(0, len(subtest_items), 3):
                         cols_rank = st.columns(3)
                         for j in range(3):
@@ -493,6 +583,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
                     counts_df = susun_data_pie_dengan_siswa(df_capai, col_db)
                     total_n = counts_df['Jumlah'].sum()
                     counts_df['Persentase (%)'] = (counts_df['Jumlah'] / total_n * 100).round(2) if total_n > 0 else 0.0
+                    mean_single = df_capai[col_db].mean()
 
                     col_p1, col_p2 = st.columns([3, 2])
                     with col_p1:
@@ -500,6 +591,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
                             counts_df[counts_df['Jumlah'] > 0],
                             names='Kategori Skor',
                             values='Jumlah',
+                            hole=0.45,
                             color='Kategori Skor',
                             color_discrete_map=WARNA_KATEGORI,
                             category_orders={'Kategori Skor': URUTAN_KATEGORI},
@@ -515,7 +607,18 @@ if menu == "📊 Dashboard & Grafik Nilai":
                                 "<b>Siswa:</b>%{customdata[0]}<extra></extra>"
                             )
                         )
-                        fig_pie_single.update_layout(height=480)
+                        fig_pie_single.update_layout(
+                            height=480,
+                            annotations=[
+                                dict(
+                                    text=f"Rata-rata<br><b>{mean_single:.2f}</b>",
+                                    x=0.5,
+                                    y=0.5,
+                                    font_size=18,
+                                    showarrow=False
+                                )
+                            ]
+                        )
                         st.plotly_chart(fig_pie_single, use_container_width=True)
 
                     with col_p2:
