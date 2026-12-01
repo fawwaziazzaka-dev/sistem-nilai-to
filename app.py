@@ -418,7 +418,8 @@ ALIAS_KOLOM_IMPORT = {
 }
 
 # ==========================================
-# FUNGSI GENERATOR LAPORAN PDF (DIAGRAM + KETERANGAN)
+# FUNGSI GENERATOR LAPORAN PDF KHUSUS UTBK
+# (MEMUAT SELURUH ISI DIAGRAM, SUB-TES & TABEL)
 # ==========================================
 def pdf_text(val) -> str:
     """Mensterilkan karakter Unicode agar kompatibel dengan font standar PDF (Latin-1)."""
@@ -440,7 +441,7 @@ def pdf_text(val) -> str:
     return s.encode("latin-1", errors="replace").decode("latin-1")
 
 def buat_chart_donut_utbk_pdf(df_sumber: pd.DataFrame, label_to: str) -> io.BytesIO:
-    """Merender diagram donut distribusi rata-rata UTBK skala 50 ke buffer PNG."""
+    """Merender diagram donut utama distribusi rata-rata UTBK skala 50 ke buffer PNG."""
     s_kat = df_sumber["total_utbk"].apply(kategorikan_skor)
     vc = s_kat.value_counts()
 
@@ -450,7 +451,7 @@ def buat_chart_donut_utbk_pdf(df_sumber: pd.DataFrame, label_to: str) -> io.Byte
     total = sum(sizes)
     mean_val = df_sumber["total_utbk"].mean()
 
-    fig, ax = plt.subplots(figsize=(7.6, 3.6), dpi=180)
+    fig, ax = plt.subplots(figsize=(7.6, 3.35), dpi=180)
     fig.patch.set_facecolor("#FFFFFF")
 
     wedges, _ = ax.pie(
@@ -458,16 +459,10 @@ def buat_chart_donut_utbk_pdf(df_sumber: pd.DataFrame, label_to: str) -> io.Byte
         colors=colors,
         startangle=90,
         counterclock=False,
-        wedgeprops=dict(width=0.42, edgecolor="white", linewidth=2)
+        wedgeprops=dict(width=0.43, edgecolor="white", linewidth=2)
     )
-    ax.text(
-        0, 0.08, "Rata-rata",
-        ha="center", va="center", fontsize=9, color="#64748B", fontweight="bold"
-    )
-    ax.text(
-        0, -0.14, f"{mean_val:.2f}",
-        ha="center", va="center", fontsize=14, color="#0F172A", fontweight="bold"
-    )
+    ax.text(0, 0.09, "Rata-rata", ha="center", va="center", fontsize=8.8, color="#64748B", fontweight="bold")
+    ax.text(0, -0.14, f"{mean_val:.2f}", ha="center", va="center", fontsize=13.5, color="#0F172A", fontweight="bold")
 
     legend_labels = [
         f"{k.replace('≥', '>=')} : {v} data ({(v / total * 100):.1f}%)"
@@ -482,12 +477,12 @@ def buat_chart_donut_utbk_pdf(df_sumber: pd.DataFrame, label_to: str) -> io.Byte
         frameon=True,
         facecolor="#F8FAFC",
         edgecolor="#CBD5E1",
-        fontsize=8.5,
-        title_fontsize=9
+        fontsize=8.2,
+        title_fontsize=8.8
     )
     ax.set_title(
         f"Proporsi Capaian Rata-rata Skor UTBK ({label_to})",
-        fontsize=11, fontweight="bold", color="#0F172A", pad=10
+        fontsize=10.8, fontweight="bold", color="#0F172A", pad=8
     )
     ax.axis("equal")
     plt.tight_layout()
@@ -498,68 +493,58 @@ def buat_chart_donut_utbk_pdf(df_sumber: pd.DataFrame, label_to: str) -> io.Byte
     buf.seek(0)
     return buf
 
-def buat_chart_grid_subtes_pdf(df_sumber: pd.DataFrame, utbk_labels: dict) -> io.BytesIO:
-    """Merender grid 7 diagram donut sub-tes UTBK beserta legenda warna."""
-    fig, axes = plt.subplots(2, 4, figsize=(9.2, 4.4), dpi=180)
+def buat_chart_donut_subtes_tunggal_pdf(df_sumber: pd.DataFrame, col_db: str) -> io.BytesIO:
+    """Merender diagram donut individual untuk 1 sub-tes UTBK lengkap dengan legenda jumlah & persen."""
+    s_kat = df_sumber[col_db].apply(kategorikan_skor)
+    vc = s_kat.value_counts()
+
+    labels = [k for k in URUTAN_KATEGORI if vc.get(k, 0) > 0]
+    sizes = [int(vc[k]) for k in labels]
+    colors = [WARNA_KATEGORI[k] for k in labels]
+    total = sum(sizes)
+    mean_sub = df_sumber[col_db].mean()
+
+    fig, ax = plt.subplots(figsize=(4.4, 2.2), dpi=190)
     fig.patch.set_facecolor("#FFFFFF")
-    axes_flat = axes.flatten()
 
-    items = list(utbk_labels.items())
-    for idx, (col_db, label_sub) in enumerate(items):
-        ax = axes_flat[idx]
-        s_kat = df_sumber[col_db].apply(kategorikan_skor)
-        vc = s_kat.value_counts()
-        labels = [k for k in URUTAN_KATEGORI if vc.get(k, 0) > 0]
-        sizes = [int(vc[k]) for k in labels]
-        colors = [WARNA_KATEGORI[k] for k in labels]
-        mean_sub = df_sumber[col_db].mean()
+    wedges, _ = ax.pie(
+        sizes,
+        colors=colors,
+        startangle=90,
+        counterclock=False,
+        wedgeprops=dict(width=0.45, edgecolor="white", linewidth=1.5)
+    )
+    ax.text(0, 0.11, "Mean", ha="center", va="center", fontsize=7.5, color="#64748B", fontweight="bold")
+    ax.text(0, -0.15, f"{mean_sub:.1f}", ha="center", va="center", fontsize=11, color="#0F172A", fontweight="bold")
 
-        ax.pie(
-            sizes,
-            colors=colors,
-            startangle=90,
-            counterclock=False,
-            wedgeprops=dict(width=0.44, edgecolor="white", linewidth=1.4)
-        )
-        ax.text(0, 0.10, "Mean", ha="center", va="center", fontsize=7, color="#64748B")
-        ax.text(0, -0.14, f"{mean_sub:.1f}", ha="center", va="center", fontsize=9.5, color="#0F172A", fontweight="bold")
-        ax.set_title(label_sub, fontsize=8.5, fontweight="bold", color="#0F172A", pad=4)
-        ax.axis("equal")
-
-    # Slot ke-8 digunakan sebagai kotak legenda rentang warna
-    ax_leg = axes_flat[7]
-    ax_leg.axis("off")
-    handles = [
-        plt.Line2D([0], [0], marker="o", color="w", markerfacecolor=WARNA_KATEGORI[k], markersize=8)
-        for k in URUTAN_KATEGORI
+    legend_labels = [
+        f"{k.replace('≥', '>=')}: {v} ({(v / total * 100):.0f}%)"
+        for k, v in zip(labels, sizes)
     ]
-    leg_texts = [k.replace("≥", ">=") for k in URUTAN_KATEGORI]
-    ax_leg.legend(
-        handles,
-        leg_texts,
-        title="Skala Warna",
-        loc="center",
+    ax.legend(
+        wedges,
+        legend_labels,
+        loc="center left",
+        bbox_to_anchor=(0.96, 0.5),
         frameon=True,
         facecolor="#F8FAFC",
-        edgecolor="#CBD5E1",
-        fontsize=7.2,
-        title_fontsize=8,
-        ncol=2
+        edgecolor="#E2E8F0",
+        fontsize=6.8
     )
+    ax.axis("equal")
+    plt.tight_layout(pad=0.25)
 
-    plt.tight_layout(pad=0.8)
     buf = io.BytesIO()
-    fig.savefig(buf, format="png", bbox_inches="tight", dpi=180)
+    fig.savefig(buf, format="png", bbox_inches="tight", dpi=190)
     plt.close(fig)
     buf.seek(0)
     return buf
 
 def buat_chart_tren_utbk_pdf(filtered_df: pd.DataFrame, urutan_to: list, utbk_labels: dict, is_single_student: bool) -> io.BytesIO:
-    """Merender 2 grafik garis: (1) Tren Rata-rata UTBK dan (2) Tren 7 Sub-tes UTBK."""
-    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8.4, 5.8), dpi=180)
+    """Merender 2 grafik garis UTBK: (1) Tren Rata-rata UTBK dan (2) Tren 7 Sub-tes UTBK."""
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8.4, 5.2), dpi=180)
     fig.patch.set_facecolor("#FFFFFF")
 
-    # Panel 1: Tren Rata-rata Total UTBK
     agg_total = (
         filtered_df.groupby("nama_to", as_index=False)
         .agg(mean_val=("total_utbk", "mean"), max_val=("total_utbk", "max"), min_val=("total_utbk", "min"))
@@ -603,7 +588,6 @@ def buat_chart_tren_utbk_pdf(filtered_df: pd.DataFrame, urutan_to: list, utbk_la
         ax1.set_ylim(max(0, min(agg_total["min_val"]) - 40), max(agg_total["max_val"]) + 45)
     ax1.legend(loc="upper left", fontsize=8, frameon=True, facecolor="#F8FAFC", edgecolor="#CBD5E1")
 
-    # Panel 2: Tren 7 Sub-tes UTBK
     for idx, (col_db, label_sub) in enumerate(utbk_labels.items()):
         agg_sub = filtered_df.groupby("nama_to", as_index=False)[col_db].mean()
         agg_sub["nama_to"] = pd.Categorical(agg_sub["nama_to"], categories=urutan_to, ordered=True)
@@ -634,84 +618,120 @@ def buat_chart_tren_utbk_pdf(filtered_df: pd.DataFrame, urutan_to: list, utbk_la
         edgecolor="#CBD5E1"
     )
 
-    plt.tight_layout(h_pad=1.6)
+    plt.tight_layout(h_pad=1.5)
     buf = io.BytesIO()
     fig.savefig(buf, format="png", bbox_inches="tight", dpi=180)
     plt.close(fig)
     buf.seek(0)
     return buf
 
-def buat_chart_tren_tka_pdf(filtered_df: pd.DataFrame, urutan_to: list) -> io.BytesIO:
-    """Merender grafik garis perkembangan nilai TKA wajib & pilihan."""
-    fig, ax = plt.subplots(figsize=(8.4, 3.1), dpi=180)
-    fig.patch.set_facecolor("#FFFFFF")
-
-    tka_cols = [
-        ("tka_b_indo", "TKA B. Indonesia"),
-        ("tka_b_inggris", "TKA B. Inggris"),
-        ("tka_math", "TKA Matematika"),
-        ("tka_mapel1_nilai", "Mapel Pilihan 1"),
-        ("tka_mapel2_nilai", "Mapel Pilihan 2")
-    ]
-
-    for idx, (col_db, label_tka) in enumerate(tka_cols):
-        agg_tka = filtered_df.groupby("nama_to", as_index=False)[col_db].mean()
-        agg_tka["nama_to"] = pd.Categorical(agg_tka["nama_to"], categories=urutan_to, ordered=True)
-        agg_tka = agg_tka.sort_values("nama_to")
-        ax.plot(
-            agg_tka["nama_to"].astype(str).tolist(),
-            agg_tka[col_db].tolist(),
-            marker="s",
-            markersize=4.5,
-            linewidth=1.8,
-            color=PALET_GARIS_HARMONIS[idx % len(PALET_GARIS_HARMONIS)],
-            label=label_tka
-        )
-
-    ax.set_title("Tren Rata-rata Nilai TKA Antar Seri TO", fontsize=10.5, fontweight="bold", color="#0F172A", pad=8)
-    ax.set_ylabel("Skor TKA", fontsize=8.5, color="#334155")
-    ax.grid(axis="y", linestyle="--", alpha=0.45, color="#CBD5E1")
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-    ax.tick_params(labelsize=8)
-    ax.legend(
-        loc="upper center",
-        bbox_to_anchor=(0.5, -0.22),
-        ncol=3,
-        fontsize=7.8,
-        frameon=True,
-        facecolor="#F8FAFC",
-        edgecolor="#CBD5E1"
-    )
-
-    plt.tight_layout()
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png", bbox_inches="tight", dpi=180)
-    plt.close(fig)
-    buf.seek(0)
-    return buf
-
-class LaporanEvaluasiPDF(FPDF):
+class LaporanUTBKPDF(FPDF):
     def header(self):
         if self.page_no() > 1:
             self.set_font("Helvetica", "B", 8.5)
             self.set_text_color(100, 116, 139)
-            self.cell(0, 6, pdf_text("Laporan Evaluasi & Analisis Nilai Try Out (UTBK & TKA)"), align="L")
+            self.cell(0, 5.5, pdf_text("Laporan Evaluasi & Analisis Nilai UTBK (Diagram, Sub-tes & Tabel Rekapitulasi)"), align="L")
             self.ln(4)
             self.set_draw_color(203, 223, 245)
             self.line(12, self.get_y(), 198, self.get_y())
-            self.ln(4)
+            self.ln(3.5)
 
     def footer(self):
-        self.set_y(-13)
+        self.set_y(-12)
         self.set_draw_color(203, 223, 245)
         self.line(12, self.get_y(), 198, self.get_y())
         self.set_font("Helvetica", "", 8)
         self.set_text_color(100, 116, 139)
-        self.cell(95, 7, pdf_text(f"Dicetak pada {date.today().strftime('%d-%m-%Y')}"), align="L")
-        self.cell(91, 7, pdf_text(f"Halaman {self.page_no()} dari {{nb}}"), align="R")
+        self.cell(95, 6.5, pdf_text(f"Laporan Evaluasi UTBK | Dicetak {date.today().strftime('%d-%m-%Y')}"), align="L")
+        self.cell(91, 6.5, pdf_text(f"Halaman {self.page_no()} dari {{nb}}"), align="R")
 
-def generate_laporan_pdf(
+def gambar_kartu_subtes_pdf(
+    pdf: FPDF,
+    x_card: float,
+    y_card: float,
+    w_card: float,
+    h_card: float,
+    nomor: int,
+    label_sub: str,
+    col_db: str,
+    df_capai: pd.DataFrame
+):
+    """Menggambar 1 kartu sub-tes lengkap: Judul + Diagram Donut + Keterangan + Tabel Top 5."""
+    # Bingkai kartu putih bersih
+    pdf.set_fill_color(255, 255, 255)
+    pdf.set_draw_color(203, 223, 245)
+    pdf.rect(x_card, y_card, w_card, h_card, style="DF")
+
+    # Header kartu lembut
+    pdf.set_fill_color(224, 242, 254)
+    pdf.rect(x_card, y_card, w_card, 8.5, style="F")
+
+    mean_sub = df_capai[col_db].mean()
+    max_sub = df_capai[col_db].max()
+    s_kat = df_capai[col_db].apply(kategorikan_skor)
+    dom_kat = s_kat.value_counts().idxmax()
+
+    pdf.set_xy(x_card + 2.5, y_card + 1.5)
+    pdf.set_font("Helvetica", "B", 8.8)
+    pdf.set_text_color(15, 23, 42)
+    pdf.cell(w_card - 26, 5.5, pdf_text(f"{nomor}. {label_sub}"))
+
+    pdf.set_font("Helvetica", "B", 8)
+    pdf.set_text_color(2, 132, 199)
+    pdf.cell(21, 5.5, pdf_text(f"Mean: {mean_sub:.1f}"), align="R")
+
+    # Diagram Donut Sub-tes
+    img_sub = buat_chart_donut_subtes_tunggal_pdf(df_capai, col_db)
+    pdf.image(img_sub, x=x_card + 2, y=y_card + 10, w=w_card - 4)
+
+    # Keterangan ringkas sub-tes
+    y_ket = y_card + 55.5
+    pdf.set_xy(x_card + 2.5, y_ket)
+    pdf.set_font("Helvetica", "I", 7.3)
+    pdf.set_text_color(71, 85, 105)
+    pdf.cell(
+        w_card - 5,
+        4.5,
+        pdf_text(f"Dominan: {dom_kat}  |  Tertinggi: {max_sub:g}  |  Sorotan 5 Tertinggi:")
+    )
+
+    # Tabel Sorotan Capaian Sub-tes (Top 5)
+    y_tbl = y_ket + 5.2
+    x_tbl = x_card + 2.0
+    cw = [8.0, 44.0, 21.0, 13.0]  # Total = 86mm dalam kartu 90mm
+    headers = ["No.", "Nama Siswa", "Seri TO", "Skor"]
+
+    pdf.set_xy(x_tbl, y_tbl)
+    pdf.set_fill_color(228, 240, 253)
+    pdf.set_text_color(3, 105, 161)
+    pdf.set_font("Helvetica", "B", 7.2)
+    for h_txt, w_col in zip(headers, cw):
+        pdf.cell(w_col, 5.5, pdf_text(h_txt), fill=True, align="R" if h_txt == "Skor" else "L")
+
+    top5_sub = (
+        df_capai[["nama", "nama_to", col_db]]
+        .sort_values(by=col_db, ascending=False)
+        .head(5)
+        .reset_index(drop=True)
+    )
+
+    for idx_r, r in top5_sub.iterrows():
+        ry = y_tbl + 5.5 + idx_r * 5.6
+        pdf.set_xy(x_tbl, ry)
+        fill_r = idx_r % 2 == 1
+        pdf.set_fill_color(244, 248, 254)
+        pdf.set_font("Helvetica", "", 7.2)
+        pdf.set_text_color(30, 41, 59)
+
+        pdf.cell(cw[0], 5.6, str(idx_r + 1), fill=fill_r)
+        pdf.cell(cw[1], 5.6, pdf_text(r["nama"][:24]), fill=fill_r)
+        pdf.cell(cw[2], 5.6, pdf_text(r["nama_to"][:12]), fill=fill_r)
+
+        pdf.set_font("Helvetica", "B", 7.2)
+        pdf.set_text_color(2, 132, 199)
+        pdf.cell(cw[3], 5.6, f"{round(r[col_db], 2):g}", fill=fill_r, align="R")
+
+def generate_laporan_utbk_pdf(
     filtered_df: pd.DataFrame,
     sel_kategori: str,
     sel_siswa: str,
@@ -719,7 +739,7 @@ def generate_laporan_pdf(
     sel_to_fokus: str,
     utbk_labels: dict
 ) -> bytes:
-    """Menyusun dokumen PDF lengkap berisi diagram, keterangan analisis, dan tabel rekap."""
+    """Menyusun dokumen PDF khusus UTBK berisi seluruh isi tab Diagram, 7 sub-tes, tabel & grafik tren."""
     df_capai = filtered_df.copy()
     if sel_to_fokus != "Semua TO":
         df_capai = df_capai[df_capai["nama_to"] == sel_to_fokus]
@@ -729,134 +749,130 @@ def generate_laporan_pdf(
     urutan_to = filtered_df.sort_values(["tanggal", "id"])["nama_to"].drop_duplicates().tolist()
     is_single_student = sel_siswa != "Semua Siswa"
 
-    # Statistik utama
+    # Statistik utama UTBK
     mean_utbk = df_capai["total_utbk"].mean()
     max_utbk = df_capai["total_utbk"].max()
     min_utbk = df_capai["total_utbk"].min()
     median_utbk = df_capai["total_utbk"].median()
     best_row = df_capai.loc[df_capai["total_utbk"].idxmax()]
 
-    # Analisis sub-tes terkuat & terlemah
     sub_means = {label: df_capai[col].mean() for col, label in utbk_labels.items()}
     sub_terkuat = max(sub_means.items(), key=lambda x: x[1])
     sub_terlemah = min(sub_means.items(), key=lambda x: x[1])
 
-    # Rentang skor dominan
     s_kat_utama = df_capai["total_utbk"].apply(kategorikan_skor)
     kat_dominan = s_kat_utama.value_counts().idxmax()
     jml_dominan = int(s_kat_utama.value_counts().max())
     pct_dominan = (jml_dominan / len(df_capai) * 100) if len(df_capai) > 0 else 0
 
-    # Render gambar grafik
-    img_donut = buat_chart_donut_utbk_pdf(df_capai, sel_to_fokus)
-    img_grid = buat_chart_grid_subtes_pdf(df_capai, utbk_labels)
+    img_donut_utama = buat_chart_donut_utbk_pdf(df_capai, sel_to_fokus)
     img_tren_utbk = buat_chart_tren_utbk_pdf(filtered_df, urutan_to, utbk_labels, is_single_student)
-    img_tren_tka = buat_chart_tren_tka_pdf(filtered_df, urutan_to)
 
-    pdf = LaporanEvaluasiPDF(orientation="P", unit="mm", format="A4")
+    pdf = LaporanUTBKPDF(orientation="P", unit="mm", format="A4")
     pdf.alias_nb_pages()
-    pdf.set_auto_page_break(auto=True, margin=16)
+    pdf.set_auto_page_break(auto=True, margin=15)
     pdf.set_margins(12, 12, 12)
 
     # =========================================================================
-    # HALAMAN 1: HEADER, RINGKASAN KPI & DIAGRAM DISTRIBUSI RATA-RATA UTBK
+    # HALAMAN 1: SOROTAN UTAMA DISTRIBUSI RATA-RATA SKOR UTBK & TABEL TOP 5
     # =========================================================================
     pdf.add_page()
 
-    # Banner Header
     pdf.set_fill_color(224, 242, 254)
     pdf.set_draw_color(186, 230, 253)
-    pdf.rect(12, 12, 186, 24, style="DF")
+    pdf.rect(12, 12, 186, 23, style="DF")
 
-    pdf.set_xy(16, 15)
-    pdf.set_font("Helvetica", "B", 15)
+    pdf.set_xy(16, 14.5)
+    pdf.set_font("Helvetica", "B", 14.5)
     pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 7, pdf_text("LAPORAN EVALUASI & ANALISIS NILAI TRY OUT"), ln=True)
+    pdf.cell(0, 7, pdf_text("LAPORAN EVALUASI & ANALISIS NILAI UTBK"), ln=True)
 
     pdf.set_x(16)
-    pdf.set_font("Helvetica", "", 9.5)
+    pdf.set_font("Helvetica", "", 9.2)
     pdf.set_text_color(51, 65, 85)
     info_filter = (
         f"Kategori: {sel_kategori}  |  Siswa: {sel_siswa}  |  NIS: {sel_nis}  |  "
-        f"Fokus Diagram: {sel_to_fokus} ({len(df_capai)} record)"
+        f"Cakupan Seri TO: {sel_to_fokus} ({len(df_capai)} record)"
     )
-    pdf.cell(0, 6, pdf_text(info_filter), ln=True)
-    pdf.ln(7)
+    pdf.cell(0, 5.5, pdf_text(info_filter), ln=True)
+    pdf.ln(6.5)
 
-    # 4 Kotak KPI Utama
+    # 4 Kotak KPI Utama UTBK
     kpi_items = [
         ("RATA-RATA UTBK", f"{mean_utbk:.2f}", "Skor Mean Sampel", (2, 132, 199)),
         ("SKOR TERTINGGI", f"{max_utbk:.2f}", f"{best_row['nama'][:18]} ({best_row['nama_to']})", (5, 150, 105)),
         ("NILAI TENGAH", f"{median_utbk:.2f}", "Median Sampel", (99, 102, 241)),
         ("SKOR TERENDAH", f"{min_utbk:.2f}", "Batas Bawah Sampel", (217, 119, 6))
     ]
-    start_x = 12
     y_kpi = pdf.get_y()
-    box_w = 44.2
+    box_w = 44.25
     gap = 3.0
     for idx, (lbl, val, sub, rgb) in enumerate(kpi_items):
-        bx = start_x + idx * (box_w + gap)
+        bx = 12 + idx * (box_w + gap)
         pdf.set_fill_color(246, 250, 255)
         pdf.set_draw_color(210, 228, 248)
-        pdf.rect(bx, y_kpi, box_w, 21, style="DF")
+        pdf.rect(bx, y_kpi, box_w, 20.5, style="DF")
 
         pdf.set_xy(bx + 2.5, y_kpi + 2)
         pdf.set_font("Helvetica", "B", 7)
         pdf.set_text_color(100, 116, 139)
-        pdf.cell(box_w - 5, 4, pdf_text(lbl), ln=True)
+        pdf.cell(box_w - 5, 3.8, pdf_text(lbl), ln=True)
 
         pdf.set_x(bx + 2.5)
         pdf.set_font("Helvetica", "B", 13)
         pdf.set_text_color(*rgb)
-        pdf.cell(box_w - 5, 6.5, pdf_text(val), ln=True)
+        pdf.cell(box_w - 5, 6.2, pdf_text(val), ln=True)
 
         pdf.set_x(bx + 2.5)
         pdf.set_font("Helvetica", "", 7)
         pdf.set_text_color(71, 85, 105)
-        pdf.cell(box_w - 5, 4, pdf_text(sub), ln=True)
+        pdf.cell(box_w - 5, 3.8, pdf_text(sub), ln=True)
 
-    pdf.set_y(y_kpi + 25)
+    pdf.set_y(y_kpi + 24)
 
-    # Kotak Keterangan Ringkasan Eksekutif
+    # Keterangan Ringkasan Eksekutif UTBK
     pdf.set_font("Helvetica", "B", 11)
     pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 7, pdf_text("1. Ringkasan Keterangan Capaian"), ln=True)
+    pdf.cell(0, 6.5, pdf_text("1. Keterangan Ringkasan Capaian UTBK"), ln=True)
 
     ket_ringkasan = (
-        f"Berdasarkan {len(df_capai)} data evaluasi pada cakupan '{sel_to_fokus}', rata-rata skor UTBK tercatat sebesar "
-        f"{mean_utbk:.2f} dengan nilai tengah (median) {median_utbk:.2f}. Sebaran capaian terbanyak berada pada rentang "
-        f"skor {kat_dominan} sebanyak {jml_dominan} data ({pct_dominan:.1f}%). "
-        f"Secara rata-rata per bidang uji, sub-tes dengan capaian tertinggi adalah {sub_terkuat[0]} ({sub_terkuat[1]:.2f}), "
+        f"Berdasarkan {len(df_capai)} data evaluasi UTBK pada cakupan '{sel_to_fokus}', rata-rata skor UTBK tercatat sebesar "
+        f"{mean_utbk:.2f} dengan nilai tengah (median) {median_utbk:.2f}. Kelompok rentang skor terbanyak berada pada interval "
+        f"{kat_dominan} sebanyak {jml_dominan} data ({pct_dominan:.1f}%). "
+        f"Secara rata-rata antar bidang uji, sub-tes dengan capaian tertinggi adalah {sub_terkuat[0]} ({sub_terkuat[1]:.2f}), "
         f"sedangkan sub-tes yang memerlukan penguatan lebih lanjut adalah {sub_terlemah[0]} ({sub_terlemah[1]:.2f})."
     )
     pdf.set_fill_color(248, 250, 252)
     pdf.set_draw_color(203, 213, 225)
-    y_box1 = pdf.get_y()
-    pdf.set_font("Helvetica", "", 9.2)
+    pdf.set_font("Helvetica", "", 9)
     pdf.set_text_color(30, 41, 59)
-    pdf.multi_cell(186, 5.2, pdf_text(ket_ringkasan), border=1, fill=True)
-    pdf.ln(4)
+    pdf.multi_cell(186, 5.0, pdf_text(ket_ringkasan), border=1, fill=True)
+    pdf.ln(3.5)
 
-    # Diagram 1: Donut Rata-rata UTBK
+    # Diagram Donut Rata-rata Skor UTBK
     pdf.set_font("Helvetica", "B", 11)
     pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 7, pdf_text("2. Diagram Distribusi Rata-rata Skor UTBK (Skala 50)"), ln=True)
+    pdf.cell(0, 6.5, pdf_text("2. Sorotan Utama: Diagram Distribusi Rata-rata Skor UTBK (Skala 50)"), ln=True)
 
     y_img1 = pdf.get_y()
-    pdf.image(img_donut, x=14, y=y_img1, w=180)
-    pdf.set_y(y_img1 + 83)
+    pdf.image(img_donut_utama, x=14, y=y_img1, w=180)
+    pdf.set_y(y_img1 + 79)
 
-    # Keterangan Diagram 1 & Tabel Top 5 Sorotan Capaian
-    pdf.set_font("Helvetica", "I", 8.8)
+    pdf.set_font("Helvetica", "I", 8.5)
     pdf.set_text_color(71, 85, 105)
     pdf.multi_cell(
-        186, 4.6,
+        186, 4.5,
         pdf_text(
-            "Keterangan Diagram: Grafik donat di atas mengelompokkan capaian rata-rata skor UTBK ke dalam interval skala 50. "
-            "Angka di bagian tengah menunjukkan nilai rata-rata keseluruhan sampel aktif. Tabel di bawah menampilkan 5 capaian tertinggi:"
+            "Keterangan Diagram: Grafik donat mengelompokkan skor rata-rata UTBK siswa ke dalam interval skala 50. "
+            "Angka di bagian tengah menunjukkan nilai rata-rata keseluruhan sampel aktif."
         )
     )
-    pdf.ln(2)
+    pdf.ln(2.5)
+
+    # Tabel Sorotan Capaian Rata-rata UTBK (Top 5)
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.set_text_color(15, 23, 42)
+    pdf.cell(0, 6, pdf_text("Sorotan Capaian Rata-rata UTBK (5 Tertinggi)"), ln=True)
 
     top5_df = (
         df_capai[["nama", "nis", "nama_to", "total_utbk"]]
@@ -864,14 +880,13 @@ def generate_laporan_pdf(
         .head(5)
         .reset_index(drop=True)
     )
-    # Header Tabel Top 5
     pdf.set_fill_color(228, 240, 253)
     pdf.set_text_color(3, 105, 161)
     pdf.set_font("Helvetica", "B", 8.5)
     col_w_top = [12, 78, 34, 34, 28]
     headers_top = ["No.", "Nama Siswa", "NIS", "Seri TO", "Skor UTBK"]
     for h_txt, cw in zip(headers_top, col_w_top):
-        pdf.cell(cw, 6.5, pdf_text(h_txt), border=0, fill=True, align="R" if h_txt == "Skor UTBK" else "L")
+        pdf.cell(cw, 6.5, pdf_text(h_txt), fill=True, align="R" if h_txt == "Skor UTBK" else "L")
     pdf.ln()
 
     pdf.set_font("Helvetica", "", 8.5)
@@ -879,107 +894,143 @@ def generate_laporan_pdf(
         fill_row = idx % 2 == 1
         pdf.set_fill_color(244, 248, 254)
         pdf.set_text_color(30, 41, 59)
-        pdf.cell(col_w_top[0], 6, str(idx + 1), fill=fill_row)
-        pdf.cell(col_w_top[1], 6, pdf_text(r["nama"]), fill=fill_row)
-        pdf.cell(col_w_top[2], 6, pdf_text(r["nis"]), fill=fill_row)
-        pdf.cell(col_w_top[3], 6, pdf_text(r["nama_to"]), fill=fill_row)
+        pdf.cell(col_w_top[0], 6.0, str(idx + 1), fill=fill_row)
+        pdf.cell(col_w_top[1], 6.0, pdf_text(r["nama"]), fill=fill_row)
+        pdf.cell(col_w_top[2], 6.0, pdf_text(r["nis"]), fill=fill_row)
+        pdf.cell(col_w_top[3], 6.0, pdf_text(r["nama_to"]), fill=fill_row)
         pdf.set_font("Helvetica", "B", 8.5)
         pdf.set_text_color(2, 132, 199)
-        pdf.cell(col_w_top[4], 6, f"{r['total_utbk']:.2f}", fill=fill_row, align="R")
+        pdf.cell(col_w_top[4], 6.0, f"{r['total_utbk']:.2f}", fill=fill_row, align="R")
         pdf.set_font("Helvetica", "", 8.5)
         pdf.ln()
 
     # =========================================================================
-    # HALAMAN 2: DIAGRAM GRID 7 SUB-TES UTBK & TABEL KETERANGAN SUB-TES
+    # HALAMAN 2 & 3: RINCIAN DIAGRAM & TABEL SOROTAN 7 SUB-TES UTBK (SKALA 50)
     # =========================================================================
+    subtest_items = list(utbk_labels.items())
+    w_card = 90.0
+    h_card = 96.0
+    gap_x = 6.0
+    gap_y = 5.0
+
+    # Halaman 2: Sub-tes 1 s.d. 4
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 11.5)
     pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 7, pdf_text(f"3. Diagram Rincian 7 Sub-tes UTBK (Skala 50) - {sel_to_fokus}"), ln=True)
-
-    pdf.set_font("Helvetica", "", 9)
+    pdf.cell(0, 6.5, pdf_text(f"3. Rincian Diagram & Tabel Sorotan 7 Sub-tes UTBK (Bagian 1/2) - {sel_to_fokus}"), ln=True)
+    pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(71, 85, 105)
-    pdf.multi_cell(
-        186, 4.8,
-        pdf_text(
-            "Diagram grid berikut memperlihatkan proporsi sebaran nilai pada masing-masing dari 7 sub-tes UTBK. "
-            "Perbandingan antar sub-tes membantu mengidentifikasi bidang literasi atau penalaran yang sudah kuat maupun yang masih tertinggal."
-        )
-    )
+    pdf.cell(0, 5, pdf_text("Setiap kartu memuat diagram donat sebaran skor skala 50, nilai rata-rata sub-tes, serta 5 capaian tertinggi."), ln=True)
     pdf.ln(2)
 
-    y_img2 = pdf.get_y()
-    pdf.image(img_grid, x=12, y=y_img2, w=186)
-    pdf.set_y(y_img2 + 92)
+    y_grid_start = pdf.get_y()
+    for idx in range(4):
+        col_db, label_sub = subtest_items[idx]
+        row_i = idx // 2
+        col_i = idx % 2
+        xc = 12.0 + col_i * (w_card + gap_x)
+        yc = y_grid_start + row_i * (h_card + gap_y)
+        gambar_kartu_subtes_pdf(pdf, xc, yc, w_card, h_card, idx + 1, label_sub, col_db, df_capai)
 
-    pdf.set_font("Helvetica", "B", 10.5)
+    # Halaman 3: Sub-tes 5 s.d. 7 + Keterangan Analisis Perbandingan Sub-tes
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 11.5)
     pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 7, pdf_text("Keterangan & Ringkasan Statistik per Sub-tes UTBK"), ln=True)
+    pdf.cell(0, 6.5, pdf_text(f"3. Rincian Diagram & Tabel Sorotan 7 Sub-tes UTBK (Bagian 2/2) - {sel_to_fokus}"), ln=True)
+    pdf.ln(1.5)
 
-    # Tabel Ringkasan 7 Sub-tes (Total lebar = 186mm)
-    col_w_sub = [52, 20, 22, 34, 58]
-    headers_sub = ["Sub-tes UTBK", "Mean", "Tertinggi", "Rentang Dominan", "Capaian Tertinggi (Siswa - TO)"]
-    pdf.set_fill_color(228, 240, 253)
+    y_grid_start2 = pdf.get_y()
+    for idx in range(4, 7):
+        local_idx = idx - 4
+        col_db, label_sub = subtest_items[idx]
+        row_i = local_idx // 2
+        col_i = local_idx % 2
+        xc = 12.0 + col_i * (w_card + gap_x)
+        yc = y_grid_start2 + row_i * (h_card + gap_y)
+        gambar_kartu_subtes_pdf(pdf, xc, yc, w_card, h_card, idx + 1, label_sub, col_db, df_capai)
+
+    # Kotak Keterangan Analisis Perbandingan 7 Sub-tes di slot kanan bawah (sebelah Sub-tes 7)
+    x_note = 12.0 + 1 * (w_card + gap_x)
+    y_note = y_grid_start2 + 1 * (h_card + gap_y)
+    pdf.set_fill_color(246, 250, 255)
+    pdf.set_draw_color(186, 230, 253)
+    pdf.rect(x_note, y_note, w_card, h_card, style="DF")
+
+    pdf.set_xy(x_note + 3.5, y_note + 3.5)
+    pdf.set_font("Helvetica", "B", 9.5)
     pdf.set_text_color(3, 105, 161)
-    pdf.set_font("Helvetica", "B", 8)
-    for h_txt, cw in zip(headers_sub, col_w_sub):
-        align_h = "R" if h_txt in ("Mean", "Tertinggi") else "L"
-        pdf.cell(cw, 6.5, pdf_text(h_txt), fill=True, align=align_h)
-    pdf.ln()
+    pdf.cell(w_card - 7, 6, pdf_text("Keterangan Analisis 7 Sub-tes UTBK"), ln=True)
 
-    pdf.set_font("Helvetica", "", 8)
-    for idx, (col_db, label_sub) in enumerate(utbk_labels.items()):
-        fill_row = idx % 2 == 1
-        pdf.set_fill_color(244, 248, 254)
-        s_sub = df_capai[col_db]
-        m_val = s_sub.mean()
-        mx_val = s_sub.max()
-        dom_kat = s_sub.apply(kategorikan_skor).value_counts().idxmax()
-        top_r = df_capai.loc[s_sub.idxmax()]
-        top_desc = f"{top_r['nama'][:22]} ({top_r['nama_to']})"
-
-        pdf.set_text_color(15, 23, 42)
-        pdf.cell(col_w_sub[0], 6.2, pdf_text(label_sub), fill=fill_row)
-        pdf.set_text_color(2, 132, 199)
-        pdf.set_font("Helvetica", "B", 8)
-        pdf.cell(col_w_sub[1], 6.2, f"{m_val:.2f}", fill=fill_row, align="R")
-        pdf.set_text_color(5, 150, 105)
-        pdf.cell(col_w_sub[2], 6.2, f"{mx_val:.1f}", fill=fill_row, align="R")
-        pdf.set_font("Helvetica", "", 8)
-        pdf.set_text_color(51, 65, 85)
-        pdf.cell(col_w_sub[3], 6.2, pdf_text(f"  {dom_kat}"), fill=fill_row)
-        pdf.cell(col_w_sub[4], 6.2, pdf_text(top_desc), fill=fill_row)
-        pdf.ln()
-
-    pdf.ln(4)
-    pdf.set_fill_color(248, 250, 252)
-    pdf.set_draw_color(203, 213, 225)
-    pdf.set_font("Helvetica", "", 8.8)
-    pdf.set_text_color(30, 41, 59)
-    pdf.multi_cell(
-        186, 4.8,
-        pdf_text(
-            f"Catatan Analisis Sub-tes: Selisih antara sub-tes terkuat ({sub_terkuat[0]}: {sub_terkuat[1]:.2f}) dan "
-            f"sub-tes terendah ({sub_terlemah[0]}: {sub_terlemah[1]:.2f}) sebesar {(sub_terkuat[1] - sub_terlemah[1]):.2f} poin. "
-            f"Fokus pendalaman materi pada {sub_terlemah[0]} berpotensi meningkatkan skor rata-rata UTBK secara signifikan."
-        ),
-        border=1,
-        fill=True
+    selisih_sub = sub_terkuat[1] - sub_terlemah[1]
+    narasi_sub = (
+        f"1. Bidang Terkuat:\n"
+        f"{sub_terkuat[0]} dengan rata-rata {sub_terkuat[1]:.2f}.\n\n"
+        f"2. Bidang Perlu Penguatan:\n"
+        f"{sub_terlemah[0]} dengan rata-rata {sub_terlemah[1]:.2f}.\n\n"
+        f"3. Kesenjangan Antar Sub-tes:\n"
+        f"Selisih antara sub-tes tertinggi dan terendah mencapai {selisih_sub:.2f} poin.\n\n"
+        f"4. Rekomendasi Evaluasi:\n"
+        f"Pertahankan konsistensi pada {sub_terkuat[0]} dan prioritaskan latihan soal bertingkat pada {sub_terlemah[0]} untuk mendongkrak skor rata-rata UTBK."
     )
+    pdf.set_xy(x_note + 3.5, y_note + 11)
+    pdf.set_font("Helvetica", "", 8.2)
+    pdf.set_text_color(30, 41, 59)
+    pdf.multi_cell(w_card - 7, 4.6, pdf_text(narasi_sub))
 
     # =========================================================================
-    # HALAMAN 3: GRAFIK TREN PERKEMBANGAN UTBK & TKA BESERTA KETERANGAN
+    # HALAMAN 4: TABEL RINGKASAN SKALA 50 & GRAFIK TREN PERKEMBANGAN UTBK
     # =========================================================================
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 11.5)
     pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 7, pdf_text("4. Grafik Tren Perkembangan Skor UTBK Antar Seri TO"), ln=True)
+    pdf.cell(0, 6.5, pdf_text(f"4. Tabel Ringkasan Ketercapaian Skala 50 (Rata-rata & 7 Sub-tes) - {sel_to_fokus}"), ln=True)
+    pdf.set_font("Helvetica", "", 8.2)
+    pdf.set_text_color(71, 85, 105)
+    pdf.cell(0, 4.8, pdf_text("Format sel: Jumlah Data (Persentase dari total sampel)."), ln=True)
+    pdf.ln(1.5)
 
-    y_img3 = pdf.get_y()
-    pdf.image(img_tren_utbk, x=13, y=y_img3, w=182)
-    pdf.set_y(y_img3 + 124)
+    # Total lebar = 41 + (10 * 14.5) = 186 mm
+    col_w_mat = [41.0] + [14.5] * len(URUTAN_KATEGORI)
+    headers_mat = ["Sub-tes / Kategori"] + [k.replace("≥", ">=") for k in URUTAN_KATEGORI]
 
-    # Hitung delta tren TO pertama vs terakhir
+    pdf.set_fill_color(228, 240, 253)
+    pdf.set_text_color(3, 105, 161)
+    pdf.set_font("Helvetica", "B", 6.6)
+    for idx_h, (h_txt, cw) in enumerate(zip(headers_mat, col_w_mat)):
+        pdf.cell(cw, 6.2, pdf_text(h_txt), fill=True, align="L" if idx_h == 0 else "R")
+    pdf.ln()
+
+    ringkasan_items = [("total_utbk", "Rata-rata UTBK")] + list(utbk_labels.items())
+    for idx_r, (col_db, label_sub) in enumerate(ringkasan_items):
+        fill_r = idx_r % 2 == 1
+        pdf.set_fill_color(244, 248, 254)
+        s_kat = df_capai[col_db].apply(kategorikan_skor)
+        vc = s_kat.value_counts()
+
+        pdf.set_font("Helvetica", "B" if idx_r == 0 else "", 6.8)
+        pdf.set_text_color(2, 132, 199) if idx_r == 0 else pdf.set_text_color(15, 23, 42)
+        pdf.cell(col_w_mat[0], 5.8, pdf_text(label_sub[:24]), fill=fill_r)
+
+        pdf.set_font("Helvetica", "", 6.4)
+        pdf.set_text_color(30, 41, 59)
+        for kat, cw in zip(URUTAN_KATEGORI, col_w_mat[1:]):
+            jml = int(vc.get(kat, 0))
+            pct = (jml / len(df_capai) * 100) if len(df_capai) > 0 else 0
+            cell_txt = f"{jml} ({pct:.0f}%)" if jml > 0 else "0 (0%)"
+            pdf.cell(cw, 5.8, cell_txt, fill=fill_r, align="R")
+        pdf.ln()
+
+    pdf.ln(5)
+
+    # Grafik Tren Perkembangan UTBK
+    pdf.set_font("Helvetica", "B", 11.5)
+    pdf.set_text_color(15, 23, 42)
+    pdf.cell(0, 6.5, pdf_text("5. Grafik Tren Perkembangan Skor UTBK Antar Seri TO"), ln=True)
+
+    y_img_tren = pdf.get_y()
+    pdf.image(img_tren_utbk, x=13, y=y_img_tren, w=182)
+    pdf.set_y(y_img_tren + 114)
+
     if len(urutan_to) >= 2:
         to_awal, to_akhir = urutan_to[0], urutan_to[-1]
         skor_awal = filtered_df[filtered_df["nama_to"] == to_awal]["total_utbk"].mean()
@@ -988,70 +1039,45 @@ def generate_laporan_pdf(
         arah = "kenaikan" if delta > 0 else ("penurunan" if delta < 0 else "stabilitas")
         ket_tren = (
             f"Keterangan Tren UTBK: Dari pelaksanaan {to_awal} (rata-rata {skor_awal:.2f}) hingga {to_akhir} "
-            f"(rata-rata {skor_akhir:.2f}), terjadi {arah} skor rata-rata sebesar {abs(delta):.2f} poin ({delta:+.2f}). "
-            f"Grafik bagian bawah memperlihatkan konsistensi pergerakan setiap sub-tes dari waktu ke waktu."
+            f"(rata-rata {skor_akhir:.2f}), tercatat {arah} rata-rata skor UTBK sebesar {abs(delta):.2f} poin ({delta:+.2f}). "
+            f"Grafik panel bawah memperlihatkan pergerakan masing-masing dari 7 sub-tes UTBK antar seri pelaksanaan."
         )
     else:
         ket_tren = (
-            f"Keterangan Tren UTBK: Saat ini data baru tersedia untuk 1 seri evaluasi ({urutan_to[0]}). "
-            f"Grafik tren pertumbuhan antar seri akan terbentuk otomatis setelah data TO berikutnya ditambahkan."
+            f"Keterangan Tren UTBK: Saat ini data tersedia untuk 1 seri evaluasi ({urutan_to[0]}). "
+            f"Grafik perkembangan antar seri akan menampilkan garis perbandingan setelah seri TO berikutnya diinput."
         )
 
-    pdf.set_font("Helvetica", "", 8.8)
+    pdf.set_fill_color(248, 250, 252)
+    pdf.set_draw_color(203, 213, 225)
+    pdf.set_font("Helvetica", "", 8.6)
     pdf.set_text_color(30, 41, 59)
-    pdf.multi_cell(186, 4.8, pdf_text(ket_tren))
-    pdf.ln(3)
-
-    # Grafik Tren TKA
-    pdf.set_font("Helvetica", "B", 11.5)
-    pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 7, pdf_text("5. Grafik Tren Nilai TKA (Tes Kemampuan Akademik)"), ln=True)
-
-    tka_cols_check = ["tka_b_indo", "tka_b_inggris", "tka_math", "tka_mapel1_nilai", "tka_mapel2_nilai"]
-    total_skor_tka = filtered_df[tka_cols_check].sum().sum()
-
-    y_img4 = pdf.get_y()
-    pdf.image(img_tren_tka, x=13, y=y_img4, w=182)
-    pdf.set_y(y_img4 + 68)
-
-    if total_skor_tka > 0:
-        ket_tka = (
-            "Keterangan Nilai TKA: Grafik di atas menampilkan perkembangan nilai mata pelajaran wajib TKA "
-            "(Bahasa Indonesia, Bahasa Inggris, Matematika) serta dua mata pelajaran pilihan sesuai peminatan siswa."
-        )
-    else:
-        ket_tka = (
-            "Keterangan Nilai TKA: Seluruh komponen nilai TKA pada filter aktif masih bernilai 0 (belum diinput atau "
-            "seri TO yang dipilih hanya mengujikan komponen sub-tes UTBK)."
-        )
-    pdf.set_font("Helvetica", "I", 8.6)
-    pdf.set_text_color(71, 85, 105)
-    pdf.multi_cell(186, 4.6, pdf_text(ket_tka))
+    pdf.multi_cell(186, 4.7, pdf_text(ket_tren), border=1, fill=True)
 
     # =========================================================================
-    # HALAMAN 4: TABEL REKAPITULASI CAPAIAN SKOR SISWA
+    # HALAMAN 5+: DAFTAR CAPAIAN SKOR UTBK LENGKAP & PERINGKAT PER SUB-TES
     # =========================================================================
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 11.5)
     pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 7, pdf_text(f"6. Lampiran Tabel Rekapitulasi Capaian Skor Siswa ({sel_to_fokus})"), ln=True)
-    pdf.set_font("Helvetica", "", 8.5)
+    pdf.cell(0, 6.5, pdf_text(f"6. Daftar Capaian Skor UTBK Lengkap (Rata-rata & 7 Sub-tes) - {sel_to_fokus}"), ln=True)
+    pdf.set_font("Helvetica", "", 8.3)
     pdf.set_text_color(71, 85, 105)
-    pdf.cell(0, 5, pdf_text("Diurutkan berdasarkan Rata-rata Skor UTBK tertinggi ke terendah."), ln=True)
-    pdf.ln(2)
+    pdf.cell(0, 4.8, pdf_text("Diurutkan berdasarkan Rata-rata Skor UTBK tertinggi ke terendah."), ln=True)
+    pdf.ln(1.5)
 
     df_lampiran = df_capai.sort_values(by="total_utbk", ascending=False).reset_index(drop=True)
-    # Total lebar kolom = 186mm
-    col_w_lamp = [10, 48, 24, 12, 12, 12, 12, 13, 13, 12, 18]
-    headers_lamp = ["No.", "Nama Siswa", "Seri TO", "PU", "PK", "PPU", "PBM", "L.Ind", "L.Ing", "PM", "Rata2"]
+    # Total lebar = 186 mm
+    col_w_lamp = [9, 44, 19, 22, 11.5, 11.5, 11.5, 11.5, 12.5, 12.5, 11.5, 19.0]
+    headers_lamp = ["No", "Nama Siswa", "NIS", "Seri TO", "PU", "PK", "PPU", "PBM", "L.Ind", "L.Ing", "PM", "Rata2"]
 
     def cetak_header_lampiran():
         pdf.set_fill_color(228, 240, 253)
         pdf.set_text_color(3, 105, 161)
-        pdf.set_font("Helvetica", "B", 7.8)
+        pdf.set_font("Helvetica", "B", 7.4)
         for h_txt, cw in zip(headers_lamp, col_w_lamp):
-            align_h = "R" if h_txt not in ("No.", "Nama Siswa", "Seri TO") else "L"
-            pdf.cell(cw, 6.5, pdf_text(h_txt), fill=True, align=align_h)
+            align_h = "R" if h_txt not in ("No", "Nama Siswa", "NIS", "Seri TO") else "L"
+            pdf.cell(cw, 6.2, pdf_text(h_txt), fill=True, align=align_h)
         pdf.ln()
 
     cetak_header_lampiran()
@@ -1063,24 +1089,137 @@ def generate_laporan_pdf(
 
         fill_row = idx % 2 == 1
         pdf.set_fill_color(244, 248, 254)
-        pdf.set_font("Helvetica", "", 7.8)
+        pdf.set_font("Helvetica", "", 7.4)
         pdf.set_text_color(30, 41, 59)
 
-        pdf.cell(col_w_lamp[0], 5.8, str(idx + 1), fill=fill_row)
-        pdf.cell(col_w_lamp[1], 5.8, pdf_text(r["nama"][:26]), fill=fill_row)
-        pdf.cell(col_w_lamp[2], 5.8, pdf_text(r["nama_to"][:13]), fill=fill_row)
-        pdf.cell(col_w_lamp[3], 5.8, f"{r['utbk_pu']:g}", fill=fill_row, align="R")
-        pdf.cell(col_w_lamp[4], 5.8, f"{r['utbk_pk']:g}", fill=fill_row, align="R")
-        pdf.cell(col_w_lamp[5], 5.8, f"{r['utbk_ppu']:g}", fill=fill_row, align="R")
-        pdf.cell(col_w_lamp[6], 5.8, f"{r['utbk_pbm']:g}", fill=fill_row, align="R")
-        pdf.cell(col_w_lamp[7], 5.8, f"{r['utbk_lit_indo']:g}", fill=fill_row, align="R")
-        pdf.cell(col_w_lamp[8], 5.8, f"{r['utbk_lit_ing']:g}", fill=fill_row, align="R")
-        pdf.cell(col_w_lamp[9], 5.8, f"{r['utbk_pm']:g}", fill=fill_row, align="R")
+        pdf.cell(col_w_lamp[0], 5.6, str(idx + 1), fill=fill_row)
+        pdf.cell(col_w_lamp[1], 5.6, pdf_text(r["nama"][:24]), fill=fill_row)
+        pdf.cell(col_w_lamp[2], 5.6, pdf_text(r["nis"][:10]), fill=fill_row)
+        pdf.cell(col_w_lamp[3], 5.6, pdf_text(r["nama_to"][:12]), fill=fill_row)
+        pdf.cell(col_w_lamp[4], 5.6, f"{r['utbk_pu']:g}", fill=fill_row, align="R")
+        pdf.cell(col_w_lamp[5], 5.6, f"{r['utbk_pk']:g}", fill=fill_row, align="R")
+        pdf.cell(col_w_lamp[6], 5.6, f"{r['utbk_ppu']:g}", fill=fill_row, align="R")
+        pdf.cell(col_w_lamp[7], 5.6, f"{r['utbk_pbm']:g}", fill=fill_row, align="R")
+        pdf.cell(col_w_lamp[8], 5.6, f"{r['utbk_lit_indo']:g}", fill=fill_row, align="R")
+        pdf.cell(col_w_lamp[9], 5.6, f"{r['utbk_lit_ing']:g}", fill=fill_row, align="R")
+        pdf.cell(col_w_lamp[10], 5.6, f"{r['utbk_pm']:g}", fill=fill_row, align="R")
 
-        pdf.set_font("Helvetica", "B", 7.8)
+        pdf.set_font("Helvetica", "B", 7.4)
         pdf.set_text_color(2, 132, 199)
-        pdf.cell(col_w_lamp[10], 5.8, f"{r['total_utbk']:.2f}", fill=fill_row, align="R")
+        pdf.cell(col_w_lamp[11], 5.6, f"{r['total_utbk']:.2f}", fill=fill_row, align="R")
         pdf.ln()
+
+    # =========================================================================
+    # BAGIAN 7: REKAPITULASI PERINGKAT LENGKAP PER SUB-TES UTBK (7 TABEL)
+    # =========================================================================
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 11.5)
+    pdf.set_text_color(15, 23, 42)
+    pdf.cell(0, 6.5, pdf_text(f"7. Rekapitulasi Peringkat Lengkap per Sub-tes UTBK - {sel_to_fokus}"), ln=True)
+    pdf.set_font("Helvetica", "", 8.3)
+    pdf.set_text_color(71, 85, 105)
+    pdf.cell(0, 4.8, pdf_text("Daftar lengkap peringkat siswa pada masing-masing dari 7 sub-tes UTBK."), ln=True)
+    pdf.ln(3)
+
+    # Susun 7 tabel sub-tes secara berpasangan (2 kolom: kiri 90mm, kanan 90mm, jarak 6mm)
+    cw_pair = [8.5, 45.5, 22.0, 14.0]  # Total = 90mm per tabel
+
+    for pair_idx in range(0, len(subtest_items), 2):
+        left_col_db, left_label = subtest_items[pair_idx]
+        left_df = (
+            df_capai[["nama", "nama_to", left_col_db]]
+            .sort_values(by=left_col_db, ascending=False)
+            .reset_index(drop=True)
+        )
+
+        has_right = (pair_idx + 1) < len(subtest_items)
+        if has_right:
+            right_col_db, right_label = subtest_items[pair_idx + 1]
+            right_df = (
+                df_capai[["nama", "nama_to", right_col_db]]
+                .sort_values(by=right_col_db, ascending=False)
+                .reset_index(drop=True)
+            )
+        else:
+            right_label = ""
+            right_df = pd.DataFrame()
+
+        # Pastikan ruang cukup untuk judul + header + minimal 3 baris data
+        if pdf.get_y() > 245:
+            pdf.add_page()
+
+        def cetak_judul_dan_header_pasangan():
+            y_hdr = pdf.get_y()
+            # Judul Kiri
+            pdf.set_xy(12.0, y_hdr)
+            pdf.set_font("Helvetica", "B", 9.0)
+            pdf.set_text_color(15, 23, 42)
+            pdf.cell(90.0, 5.5, pdf_text(f"Rekap {left_label}"))
+
+            # Judul Kanan
+            if has_right:
+                pdf.set_xy(108.0, y_hdr)
+                pdf.cell(90.0, 5.5, pdf_text(f"Rekap {right_label}"))
+
+            y_th = y_hdr + 5.8
+            pdf.set_fill_color(228, 240, 253)
+            pdf.set_text_color(3, 105, 161)
+            pdf.set_font("Helvetica", "B", 7.2)
+
+            # Header Kiri
+            pdf.set_xy(12.0, y_th)
+            for h_txt, w_c in zip(["No.", "Nama Siswa", "Seri TO", "Skor"], cw_pair):
+                pdf.cell(w_c, 5.8, h_txt, fill=True, align="R" if h_txt == "Skor" else "L")
+
+            # Header Kanan
+            if has_right:
+                pdf.set_xy(108.0, y_th)
+                for h_txt, w_c in zip(["No.", "Nama Siswa", "Seri TO", "Skor"], cw_pair):
+                    pdf.cell(w_c, 5.8, h_txt, fill=True, align="R" if h_txt == "Skor" else "L")
+
+            pdf.set_y(y_th + 5.8)
+
+        cetak_judul_dan_header_pasangan()
+
+        max_rows = max(len(left_df), len(right_df))
+        for r_i in range(max_rows):
+            if pdf.get_y() > 272:
+                pdf.add_page()
+                cetak_judul_dan_header_pasangan()
+
+            y_row = pdf.get_y()
+            fill_r = r_i % 2 == 1
+            pdf.set_fill_color(244, 248, 254)
+
+            # Baris Kiri
+            if r_i < len(left_df):
+                rl = left_df.iloc[r_i]
+                pdf.set_xy(12.0, y_row)
+                pdf.set_font("Helvetica", "", 7.2)
+                pdf.set_text_color(30, 41, 59)
+                pdf.cell(cw_pair[0], 5.4, str(r_i + 1), fill=fill_r)
+                pdf.cell(cw_pair[1], 5.4, pdf_text(rl["nama"][:25]), fill=fill_r)
+                pdf.cell(cw_pair[2], 5.4, pdf_text(rl["nama_to"][:12]), fill=fill_r)
+                pdf.set_font("Helvetica", "B", 7.2)
+                pdf.set_text_color(2, 132, 199)
+                pdf.cell(cw_pair[3], 5.4, f"{round(rl[left_col_db], 2):g}", fill=fill_r, align="R")
+
+            # Baris Kanan
+            if has_right and r_i < len(right_df):
+                rr = right_df.iloc[r_i]
+                pdf.set_xy(108.0, y_row)
+                pdf.set_font("Helvetica", "", 7.2)
+                pdf.set_text_color(30, 41, 59)
+                pdf.cell(cw_pair[0], 5.4, str(r_i + 1), fill=fill_r)
+                pdf.cell(cw_pair[1], 5.4, pdf_text(rr["nama"][:25]), fill=fill_r)
+                pdf.cell(cw_pair[2], 5.4, pdf_text(rr["nama_to"][:12]), fill=fill_r)
+                pdf.set_font("Helvetica", "B", 7.2)
+                pdf.set_text_color(2, 132, 199)
+                pdf.cell(cw_pair[3], 5.4, f"{round(rr[right_col_db], 2):g}", fill=fill_r, align="R")
+
+            pdf.set_y(y_row + 5.4)
+
+        pdf.ln(5)
 
     return bytes(pdf.output())
 
@@ -1633,7 +1772,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
     st.markdown("""
         <div class="dashboard-header">
             <h1 class="dashboard-title">📈 Dashboard Rekap & Analisis Nilai Try Out</h1>
-            <p class="dashboard-subtitle">Visualisasi distribusi capaian skor skala 50, tren perkembangan UTBK & TKA, serta unduh laporan PDF lengkap.</p>
+            <p class="dashboard-subtitle">Visualisasi distribusi capaian skor skala 50, tren perkembangan UTBK & TKA, serta unduh laporan PDF khusus UTBK.</p>
         </div>
     """, unsafe_allow_html=True)
 
@@ -1681,24 +1820,25 @@ if menu == "📊 Dashboard & Grafik Nilai":
             'utbk_pm': 'Penalaran Math (PM)'
         }
 
-        # --- PANEL EXPORT LAPORAN PDF ---
+        # --- PANEL EXPORT LAPORAN PDF KHUSUS UTBK ---
         st.write("")
         with st.container(border=True):
             pdf_c1, pdf_c2, pdf_c3 = st.columns([2.2, 1.3, 1.5])
             with pdf_c1:
-                st.markdown("##### 📄 Export Laporan Evaluasi (PDF)")
-                st.caption("Berisi ringkasan statistik, diagram distribusi skala 50, grafik 7 sub-tes, tren UTBK & TKA, keterangan analisis, serta tabel rekapitulasi.")
+                st.markdown("##### 📄 Export Laporan Evaluasi UTBK (PDF)")
+                st.caption("Khusus UTBK: memuat diagram utama, rincian diagram & tabel sorotan 7 sub-tes, tabel skala 50, grafik tren UTBK, serta rekap peringkat lengkap.")
             with pdf_c2:
                 sel_to_pdf = st.selectbox(
-                    "Cakupan Seri TO pada Diagram PDF",
+                    "Cakupan Seri TO pada PDF",
                     ["Semua TO"] + urutan_to,
                     key="pdf_to_scope"
                 )
             with pdf_c3:
                 st.write("")
-                if st.button("🖨️ Susun Laporan PDF", use_container_width=True):
-                    with st.spinner("Menyusun diagram dan keterangan laporan PDF..."):
-                        pdf_bytes = generate_laporan_pdf(
+                current_pdf_key = f"{sel_kategori}|{sel_siswa}|{sel_nis}|{sel_to_pdf}|{len(filtered_df)}"
+                if st.button("🖨️ Susun Laporan PDF UTBK", use_container_width=True):
+                    with st.spinner("Menyusun diagram UTBK, rincian 7 sub-tes, dan tabel..."):
+                        pdf_bytes = generate_laporan_utbk_pdf(
                             filtered_df=filtered_df,
                             sel_kategori=sel_kategori,
                             sel_siswa=sel_siswa,
@@ -1707,12 +1847,16 @@ if menu == "📊 Dashboard & Grafik Nilai":
                             utbk_labels=utbk_labels
                         )
                         slug_nama = re.sub(r"[^a-zA-Z0-9]+", "_", sel_siswa.lower()).strip("_")
+                        st.session_state["ready_pdf_key"] = current_pdf_key
                         st.session_state["ready_pdf_bytes"] = pdf_bytes
-                        st.session_state["ready_pdf_name"] = f"laporan_nilai_to_{slug_nama}_{date.today()}.pdf"
+                        st.session_state["ready_pdf_name"] = f"laporan_utbk_{slug_nama}_{date.today()}.pdf"
 
-                if "ready_pdf_bytes" in st.session_state:
+                if (
+                    "ready_pdf_bytes" in st.session_state
+                    and st.session_state.get("ready_pdf_key") == current_pdf_key
+                ):
                     st.download_button(
-                        label="⬇️ Unduh File PDF (.pdf)",
+                        label="⬇️ Unduh Laporan PDF UTBK (.pdf)",
                         data=st.session_state["ready_pdf_bytes"],
                         file_name=st.session_state["ready_pdf_name"],
                         mime="application/pdf",
