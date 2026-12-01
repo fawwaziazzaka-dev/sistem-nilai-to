@@ -2478,10 +2478,10 @@ elif menu == "➕ Tambah Data TO (Admin)":
                         st.success(f"✅ Data nilai TO '{nama_to}' untuk {nama} berhasil disimpan! (Skor UTBK: {final_total_utbk})")
 
 # ==========================================
-# 3. EDIT & HAPUS DATA TO (UPDATE/DELETE - ADMIN ONLY)
+# 3. EDIT & HAPUS BANYAK DATA TO SEKALIGUS (BULK UPDATE/DELETE - ADMIN ONLY)
 # ==========================================
 elif menu == "✏️ Edit / Hapus Data TO (Admin)":
-    st.title("✏️ Kelola & Hapus Record Data Nilai")
+    st.title("✏️ Edit & Hapus Banyak Data TO Sekaligus")
 
     with get_connection() as conn:
         df_edit = pd.read_sql_query("SELECT * FROM nilai_to ORDER BY id DESC", conn)
@@ -2489,114 +2489,349 @@ elif menu == "✏️ Edit / Hapus Data TO (Admin)":
     if df_edit.empty:
         st.info("Belum ada data nilai untuk dikelola.")
     else:
+        # Normalisasi tipe data agar aman pada editor multi-baris
+        df_edit["id"] = df_edit["id"].astype("int64")
+        for col_str in ["nis", "nama", "kategori", "nama_to", "tanggal", "tka_mapel1_nama", "tka_mapel2_nama"]:
+            df_edit[col_str] = df_edit[col_str].fillna("-").astype(str)
+
+        kolom_numerik_edit = [
+            "tka_b_indo", "tka_b_inggris", "tka_math",
+            "tka_mapel1_nilai", "tka_mapel2_nilai",
+            "utbk_pu", "utbk_pk", "utbk_ppu", "utbk_pbm",
+            "utbk_lit_indo", "utbk_lit_ing", "utbk_pm", "total_utbk"
+        ]
+        for col_num in kolom_numerik_edit:
+            df_edit[col_num] = pd.to_numeric(df_edit[col_num], errors="coerce").fillna(0.0).astype("float64")
+
+        # --- PANEL FILTER CEPAT ---
         with st.container(border=True):
-            render_tabel_tanpa_garis(
-                df_edit,
-                height=420,
-                accent_cols=['id', 'total_utbk'],
-                muted_cols=['nis', 'tanggal']
+            st.markdown("##### 🔍 Filter Data yang Akan Diedit / Dihapus")
+            fc1, fc2, fc3 = st.columns(3)
+            with fc1:
+                opsi_to_edit = ["Semua Seri TO"] + sorted(df_edit["nama_to"].unique().tolist())
+                filter_to_edit = st.selectbox("Filter Seri TO", opsi_to_edit, key="bulk_filter_to")
+            with fc2:
+                opsi_kat_edit = ["Semua Kategori"] + sorted(df_edit["kategori"].unique().tolist())
+                filter_kat_edit = st.selectbox("Filter Kategori TO", opsi_kat_edit, key="bulk_filter_kat")
+            with fc3:
+                cari_siswa_edit = st.text_input(
+                    "Cari Nama / NIS Siswa",
+                    placeholder="Ketik sebagian nama atau NIS...",
+                    key="bulk_search_siswa"
+                )
+
+        df_filtered_edit = df_edit.copy()
+        if filter_to_edit != "Semua Seri TO":
+            df_filtered_edit = df_filtered_edit[df_filtered_edit["nama_to"] == filter_to_edit]
+        if filter_kat_edit != "Semua Kategori":
+            df_filtered_edit = df_filtered_edit[df_filtered_edit["kategori"] == filter_kat_edit]
+        if cari_siswa_edit.strip():
+            kw = cari_siswa_edit.strip().lower()
+            mask_kw = (
+                df_filtered_edit["nama"].str.lower().str.contains(kw, na=False)
+                | df_filtered_edit["nis"].str.lower().str.contains(kw, na=False)
             )
-        st.divider()
+            df_filtered_edit = df_filtered_edit[mask_kw]
 
-        col_act1, col_act2 = st.columns([1, 2])
+        st.caption(f"Menampilkan **{len(df_filtered_edit)}** dari **{len(df_edit)}** total record di database.")
 
-        with col_act1:
-            with st.container(border=True):
-                st.subheader("🗑️ Hapus Data TO")
-                id_hapus = st.number_input("Masukkan ID Data yang akan dihapus", min_value=1, step=1)
-                if st.button("Hapus Record Data", type="primary"):
-                    with get_connection() as conn:
-                        cursor = conn.cursor()
-                        cursor.execute("SELECT id FROM nilai_to WHERE id=?", (id_hapus,))
-                        if cursor.fetchone():
-                            cursor.execute("DELETE FROM nilai_to WHERE id=?", (id_hapus,))
+        tab_bulk_edit, tab_bulk_delete = st.tabs([
+            "✏️ Edit Banyak Data Sekaligus (Tabel Interaktif)",
+            "🗑️ Hapus Banyak Data Sekaligus (Bulk Delete)"
+        ])
+
+        # ==========================================
+        # TAB A: BULK EDIT VIA DATA EDITOR
+        # ==========================================
+        with tab_bulk_edit:
+            st.write("")
+            if df_filtered_edit.empty:
+                st.info("Tidak ada data yang sesuai filter untuk diedit.")
+            else:
+                with st.container(border=True):
+                    st.markdown("##### 📝 Ubah Nilai Langsung pada Tabel (Banyak Baris & Kolom Sekaligus)")
+                    st.caption("Klik ganda pada sel yang ingin diubah seperti di Excel/Google Sheets. Kolom `id` dikunci otomatis.")
+
+                    auto_recalc_utbk = st.checkbox(
+                        "Hitung ulang `total_utbk` otomatis dari rata-rata 7 sub-tes UTBK jika ada skor sub-tes yang diubah",
+                        value=True,
+                        key="bulk_auto_recalc"
+                    )
+
+                    df_base_edit = df_filtered_edit.reset_index(drop=True)
+                    edited_df = st.data_editor(
+                        df_base_edit,
+                        use_container_width=True,
+                        height=460,
+                        num_rows="fixed",
+                        hide_index=True,
+                        key=f"bulk_data_editor_{filter_to_edit}_{filter_kat_edit}_{cari_siswa_edit}_{len(df_base_edit)}",
+                        column_config={
+                            "id": st.column_config.NumberColumn("ID", disabled=True, width="small"),
+                            "nis": st.column_config.TextColumn("NIS", required=True),
+                            "nama": st.column_config.TextColumn("Nama Siswa", required=True),
+                            "kategori": st.column_config.SelectboxColumn("Kategori", options=["Internal", "Eksternal"], required=True),
+                            "nama_to": st.column_config.TextColumn("Seri TO", required=True),
+                            "tanggal": st.column_config.TextColumn("Tanggal (YYYY-MM-DD)", required=True),
+                            "tka_b_indo": st.column_config.NumberColumn("TKA B.Indo", min_value=0.0, max_value=1000.0, step=1.0),
+                            "tka_b_inggris": st.column_config.NumberColumn("TKA B.Ing", min_value=0.0, max_value=1000.0, step=1.0),
+                            "tka_math": st.column_config.NumberColumn("TKA Mat", min_value=0.0, max_value=1000.0, step=1.0),
+                            "tka_mapel1_nama": st.column_config.SelectboxColumn("Mapel Pil. 1", options=DAFTAR_MAPEL_PILIHAN),
+                            "tka_mapel1_nilai": st.column_config.NumberColumn("Nilai Pil. 1", min_value=0.0, max_value=1000.0, step=1.0),
+                            "tka_mapel2_nama": st.column_config.SelectboxColumn("Mapel Pil. 2", options=DAFTAR_MAPEL_PILIHAN),
+                            "tka_mapel2_nilai": st.column_config.NumberColumn("Nilai Pil. 2", min_value=0.0, max_value=1000.0, step=1.0),
+                            "utbk_pu": st.column_config.NumberColumn("PU", min_value=0.0, max_value=1000.0, step=1.0),
+                            "utbk_pk": st.column_config.NumberColumn("PK", min_value=0.0, max_value=1000.0, step=1.0),
+                            "utbk_ppu": st.column_config.NumberColumn("PPU", min_value=0.0, max_value=1000.0, step=1.0),
+                            "utbk_pbm": st.column_config.NumberColumn("PBM", min_value=0.0, max_value=1000.0, step=1.0),
+                            "utbk_lit_indo": st.column_config.NumberColumn("Lit. Indo", min_value=0.0, max_value=1000.0, step=1.0),
+                            "utbk_lit_ing": st.column_config.NumberColumn("Lit. Ing", min_value=0.0, max_value=1000.0, step=1.0),
+                            "utbk_pm": st.column_config.NumberColumn("PM", min_value=0.0, max_value=1000.0, step=1.0),
+                            "total_utbk": st.column_config.NumberColumn("Rata2 UTBK", min_value=0.0, max_value=1000.0, step=0.01),
+                        }
+                    )
+
+                    # Deteksi baris yang mengalami perubahan
+                    sub_utbk_cols = ["utbk_pu", "utbk_pk", "utbk_ppu", "utbk_pbm", "utbk_lit_indo", "utbk_lit_ing", "utbk_pm"]
+                    semua_kolom_cek = [c for c in df_base_edit.columns if c != "id"]
+                    baris_berubah = []
+
+                    for idx_r in range(len(edited_df)):
+                        row_baru = edited_df.iloc[idx_r]
+                        row_lama = df_base_edit.iloc[idx_r]
+                        ada_perubahan = False
+                        subtes_berubah = False
+                        total_manual_berubah = False
+
+                        for col in semua_kolom_cek:
+                            if col in kolom_numerik_edit:
+                                v_baru = float(row_baru[col]) if pd.notna(row_baru[col]) else 0.0
+                                v_lama = float(row_lama[col]) if pd.notna(row_lama[col]) else 0.0
+                                if round(v_baru, 4) != round(v_lama, 4):
+                                    ada_perubahan = True
+                                    if col in sub_utbk_cols:
+                                        subtes_berubah = True
+                                    elif col == "total_utbk":
+                                        total_manual_berubah = True
+                            else:
+                                s_baru = str(row_baru[col]).strip() if pd.notna(row_baru[col]) else ""
+                                s_lama = str(row_lama[col]).strip() if pd.notna(row_lama[col]) else ""
+                                if s_baru != s_lama:
+                                    ada_perubahan = True
+
+                        if ada_perubahan:
+                            final_tot = float(row_baru["total_utbk"]) if pd.notna(row_baru["total_utbk"]) else 0.0
+                            if auto_recalc_utbk and ((subtes_berubah and not total_manual_berubah) or final_tot == 0.0):
+                                final_tot = round(
+                                    sum(float(row_baru[c]) if pd.notna(row_baru[c]) else 0.0 for c in sub_utbk_cols) / 7.0,
+                                    2
+                                )
+
+                            baris_berubah.append((
+                                str(row_baru["nis"]).strip(),
+                                str(row_baru["nama"]).strip(),
+                                "Internal" if str(row_baru["kategori"]).strip() == "Internal" else "Eksternal",
+                                str(row_baru["nama_to"]).strip(),
+                                str(row_baru["tanggal"]).strip(),
+                                float(row_baru["tka_b_indo"]),
+                                float(row_baru["tka_b_inggris"]),
+                                float(row_baru["tka_math"]),
+                                str(row_baru["tka_mapel1_nama"]).strip() or "-",
+                                float(row_baru["tka_mapel1_nilai"]),
+                                str(row_baru["tka_mapel2_nama"]).strip() or "-",
+                                float(row_baru["tka_mapel2_nilai"]),
+                                float(row_baru["utbk_pu"]),
+                                float(row_baru["utbk_pk"]),
+                                float(row_baru["utbk_ppu"]),
+                                float(row_baru["utbk_pbm"]),
+                                float(row_baru["utbk_lit_indo"]),
+                                float(row_baru["utbk_lit_ing"]),
+                                float(row_baru["utbk_pm"]),
+                                final_tot,
+                                int(row_baru["id"])
+                            ))
+
+                    st.write("")
+                    if len(baris_berubah) > 0:
+                        st.info(f"Terdeteksi **{len(baris_berubah)} baris** yang dimodifikasi dan siap diperbarui.")
+                    else:
+                        st.caption("Belum ada perubahan pada sel tabel di atas.")
+
+                    if st.button(
+                        f"💾 Simpan Semua Perubahan ({len(baris_berubah)} Baris)",
+                        type="primary",
+                        disabled=(len(baris_berubah) == 0),
+                        use_container_width=True
+                    ):
+                        with get_connection() as conn:
+                            cursor = conn.cursor()
+                            cursor.executemany('''
+                                UPDATE nilai_to SET
+                                    nis=?, nama=?, kategori=?, nama_to=?, tanggal=?,
+                                    tka_b_indo=?, tka_b_inggris=?, tka_math=?,
+                                    tka_mapel1_nama=?, tka_mapel1_nilai=?,
+                                    tka_mapel2_nama=?, tka_mapel2_nilai=?,
+                                    utbk_pu=?, utbk_pk=?, utbk_ppu=?, utbk_pbm=?,
+                                    utbk_lit_indo=?, utbk_lit_ing=?, utbk_pm=?, total_utbk=?
+                                WHERE id=?
+                            ''', baris_berubah)
                             conn.commit()
-                            st.success(f"Data dengan ID {id_hapus} berhasil dihapus!")
-                            st.rerun()
-                        else:
-                            st.error(f"Data ID {id_hapus} tidak ditemukan.")
+                        st.success(f"✅ Berhasil memperbarui **{len(baris_berubah)} baris data** sekaligus!")
+                        st.rerun()
 
-        with col_act2:
+        # ==========================================
+        # TAB B: BULK DELETE (CENTANG BANYAK & PER KRITERIA)
+        # ==========================================
+        with tab_bulk_delete:
+            st.write("")
+
+            # --- METODE 1: HAPUS BANYAK DATA VIA CENTANG TABEL ---
             with st.container(border=True):
-                st.subheader("✏️ Edit Data TO")
-                id_edit = st.number_input("Masukkan ID Data yang akan diedit", min_value=1, step=1)
+                st.markdown("##### ☑️ Metode 1: Centang Banyak Baris di Tabel")
+                st.caption("Centang baris mana saja yang ingin dihapus, atau gunakan tombol pilih semua di bawah ini.")
 
-                with get_connection() as conn:
-                    cursor = conn.cursor()
-                    cursor.execute("SELECT * FROM nilai_to WHERE id=?", (id_edit,))
-                    row = cursor.fetchone()
+                if "bulk_del_select_all" not in st.session_state:
+                    st.session_state["bulk_del_select_all"] = False
+                if "bulk_del_version" not in st.session_state:
+                    st.session_state["bulk_del_version"] = 0
 
-                if row:
-                    st.success(f"Editing ID: {id_edit} - Nama: {row[2]} ({row[4]})")
-                    with st.form("form_update"):
-                        ec1, ec2 = st.columns(2)
-                        with ec1:
-                            u_nis = st.text_input("NIS", value=row[1])
-                            u_nama = st.text_input("Nama", value=row[2])
-                        with ec2:
-                            u_kategori = st.selectbox("Kategori", ["Internal", "Eksternal"], index=0 if row[3] == "Internal" else 1)
-                            u_nama_to = st.text_input("Nama TO", value=row[4])
+                if not df_filtered_edit.empty:
+                    b_sel1, b_sel2, _ = st.columns([1.2, 1.2, 2.6])
+                    with b_sel1:
+                        if st.button(f"☑️ Centang Semua ({len(df_filtered_edit)} Baris)", use_container_width=True):
+                            st.session_state["bulk_del_select_all"] = True
+                            st.session_state["bulk_del_version"] += 1
+                            st.rerun()
+                    with b_sel2:
+                        if st.button("⬜ Kosongkan Centang", use_container_width=True):
+                            st.session_state["bulk_del_select_all"] = False
+                            st.session_state["bulk_del_version"] += 1
+                            st.rerun()
 
-                        st.markdown("**Nilai TKA Wajib & Pilihan**")
-                        et1, et2, et3 = st.columns(3)
-                        with et1:
-                            u_tka_indo = st.number_input("TKA B. Indo", value=float(row[6]), step=1.0)
-                        with et2:
-                            u_tka_ing = st.number_input("TKA B. Inggris", value=float(row[7]), step=1.0)
-                        with et3:
-                            u_tka_math = st.number_input("TKA Matematika", value=float(row[8]), step=1.0)
+                    df_del_table = df_filtered_edit[
+                        ["id", "nis", "nama", "kategori", "nama_to", "tanggal", "total_utbk"]
+                    ].reset_index(drop=True)
+                    df_del_table.insert(0, "Pilih", bool(st.session_state["bulk_del_select_all"]))
 
-                        m1_idx = DAFTAR_MAPEL_PILIHAN.index(row[9]) if row[9] in DAFTAR_MAPEL_PILIHAN else 0
-                        m2_idx = DAFTAR_MAPEL_PILIHAN.index(row[11]) if row[11] in DAFTAR_MAPEL_PILIHAN else 0
+                    edited_del_df = st.data_editor(
+                        df_del_table,
+                        use_container_width=True,
+                        height=380,
+                        hide_index=True,
+                        num_rows="fixed",
+                        key=f"bulk_del_editor_{filter_to_edit}_{filter_kat_edit}_{cari_siswa_edit}_{st.session_state['bulk_del_version']}",
+                        column_config={
+                            "Pilih": st.column_config.CheckboxColumn("Pilih Hapus", default=False, width="small"),
+                            "id": st.column_config.NumberColumn("ID", disabled=True, width="small"),
+                            "nis": st.column_config.TextColumn("NIS", disabled=True),
+                            "nama": st.column_config.TextColumn("Nama Siswa", disabled=True),
+                            "kategori": st.column_config.TextColumn("Kategori", disabled=True),
+                            "nama_to": st.column_config.TextColumn("Seri TO", disabled=True),
+                            "tanggal": st.column_config.TextColumn("Tanggal", disabled=True),
+                            "total_utbk": st.column_config.NumberColumn("Rata2 UTBK", disabled=True, format="%.2f"),
+                        }
+                    )
 
-                        ep1, ep2 = st.columns(2)
-                        with ep1:
-                            u_mapel1_nama = st.selectbox("Mapel Pilihan 1", DAFTAR_MAPEL_PILIHAN, index=m1_idx)
-                            u_mapel1_nilai = st.number_input("Nilai Mapel Pilihan 1", value=float(row[10]), step=1.0)
-                        with ep2:
-                            u_mapel2_nama = st.selectbox("Mapel Pilihan 2", DAFTAR_MAPEL_PILIHAN, index=m2_idx)
-                            u_mapel2_nilai = st.number_input("Nilai Mapel Pilihan 2", value=float(row[12]), step=1.0)
+                    selected_del_rows = edited_del_df[edited_del_df["Pilih"] == True]
+                    selected_ids = selected_del_rows["id"].astype(int).tolist()
 
-                        st.markdown("**Nilai Sub-tes UTBK**")
-                        eu1, eu2, eu3, eu4 = st.columns(4)
-                        with eu1:
-                            u_pu = st.number_input("PU", value=float(row[13]), step=1.0)
-                            u_lit_indo = st.number_input("Lit. B. Indo", value=float(row[17]), step=1.0)
-                        with eu2:
-                            u_pk = st.number_input("PK", value=float(row[14]), step=1.0)
-                            u_lit_ing = st.number_input("Lit. B. Ing", value=float(row[18]), step=1.0)
-                        with eu3:
-                            u_ppu = st.number_input("PPU", value=float(row[15]), step=1.0)
-                            u_pm = st.number_input("PM", value=float(row[19]), step=1.0)
-                        with eu4:
-                            u_pbm = st.number_input("PBM", value=float(row[16]), step=1.0)
-                            u_total_utbk = st.number_input("Total UTBK (0 = auto)", value=float(row[20]), step=0.01)
+                    if len(selected_ids) > 0:
+                        contoh_nama = ", ".join(
+                            f"{r['nama']} ({r['nama_to']})"
+                            for _, r in selected_del_rows.head(5).iterrows()
+                        )
+                        if len(selected_ids) > 5:
+                            contoh_nama += f", ... (+{len(selected_ids) - 5} data lainnya)"
 
-                        btn_update = st.form_submit_button("Update Data", use_container_width=True)
-                        if btn_update:
-                            final_u_total = round((u_pu + u_pk + u_ppu + u_pbm + u_lit_indo + u_lit_ing + u_pm) / 7.0, 2) if u_total_utbk == 0.0 else u_total_utbk
+                        st.warning(f"⚠️ **{len(selected_ids)} data dipilih untuk dihapus:** {contoh_nama}")
+                        konfirm_centang = st.checkbox(
+                            f"Saya yakin ingin menghapus permanen {len(selected_ids)} data tercentang di atas",
+                            key="konfirm_hapus_centang"
+                        )
+                        if st.button(
+                            f"🗑️ Hapus {len(selected_ids)} Data Tercentang",
+                            type="primary",
+                            disabled=not konfirm_centang,
+                            use_container_width=True
+                        ):
+                            placeholders = ",".join(["?"] * len(selected_ids))
                             with get_connection() as conn:
                                 cursor = conn.cursor()
-                                cursor.execute('''
-                                    UPDATE nilai_to SET
-                                        nis=?, nama=?, kategori=?, nama_to=?,
-                                        tka_b_indo=?, tka_b_inggris=?, tka_math=?,
-                                        tka_mapel1_nama=?, tka_mapel1_nilai=?,
-                                        tka_mapel2_nama=?, tka_mapel2_nilai=?,
-                                        utbk_pu=?, utbk_pk=?, utbk_ppu=?, utbk_pbm=?,
-                                        utbk_lit_indo=?, utbk_lit_ing=?, utbk_pm=?, total_utbk=?
-                                    WHERE id=?
-                                ''', (
-                                    u_nis, u_nama, u_kategori, u_nama_to,
-                                    u_tka_indo, u_tka_ing, u_tka_math,
-                                    u_mapel1_nama, u_mapel1_nilai,
-                                    u_mapel2_nama, u_mapel2_nilai,
-                                    u_pu, u_pk, u_ppu, u_pbm,
-                                    u_lit_indo, u_lit_ing, u_pm, final_u_total, id_edit
-                                ))
+                                cursor.execute(f"DELETE FROM nilai_to WHERE id IN ({placeholders})", selected_ids)
                                 conn.commit()
-                            st.success(f"Data ID {id_edit} berhasil di-update!")
+                            st.session_state["bulk_del_select_all"] = False
+                            st.session_state["bulk_del_version"] += 1
+                            st.success(f"✅ Berhasil menghapus **{len(selected_ids)} data** dari database!")
                             st.rerun()
+                    else:
+                        st.caption("Centang satu atau lebih baris pada kolom **Pilih Hapus** untuk menghapus.")
+                else:
+                    st.info("Tidak ada data yang cocok dengan filter di atas.")
+
+            st.write("")
+
+            # --- METODE 2: HAPUS MASSAL BERDASARKAN KRITERIA ---
+            with st.container(border=True):
+                st.markdown("##### ⚡ Metode 2: Hapus Massal Sekaligus Berdasarkan Kriteria")
+                st.caption("Cocok untuk menghapus seluruh peserta pada satu seri TO tertentu dalam satu klik.")
+
+                kriteria_hapus = st.radio(
+                    "Pilih Kriteria Penghapusan Massal",
+                    [
+                        "Berdasarkan Seri TO (Hapus 1 Seri TO penuh)",
+                        "Berdasarkan Nama Siswa (Hapus semua TO milik 1 siswa)",
+                        "Berdasarkan Kategori TO (Internal / Eksternal)",
+                        "Reset ke 60 Data Awal (Hapus semua data tambahan)"
+                    ],
+                    horizontal=True
+                )
+
+                target_df = pd.DataFrame()
+                query_del = ""
+                params_del = ()
+
+                if kriteria_hapus == "Berdasarkan Seri TO (Hapus 1 Seri TO penuh)":
+                    pilih_to_del = st.selectbox("Pilih Seri TO yang Akan Dihapus", sorted(df_edit["nama_to"].unique().tolist()))
+                    target_df = df_edit[df_edit["nama_to"] == pilih_to_del]
+                    query_del = "DELETE FROM nilai_to WHERE nama_to=?"
+                    params_del = (pilih_to_del,)
+
+                elif kriteria_hapus == "Berdasarkan Nama Siswa (Hapus semua TO milik 1 siswa)":
+                    pilih_siswa_del = st.selectbox("Pilih Nama Siswa", sorted(df_edit["nama"].unique().tolist()))
+                    target_df = df_edit[df_edit["nama"] == pilih_siswa_del]
+                    query_del = "DELETE FROM nilai_to WHERE nama=?"
+                    params_del = (pilih_siswa_del,)
+
+                elif kriteria_hapus == "Berdasarkan Kategori TO (Internal / Eksternal)":
+                    pilih_kat_del = st.selectbox("Pilih Kategori TO", sorted(df_edit["kategori"].unique().tolist()))
+                    target_df = df_edit[df_edit["kategori"] == pilih_kat_del]
+                    query_del = "DELETE FROM nilai_to WHERE kategori=?"
+                    params_del = (pilih_kat_del,)
+
+                else:
+                    target_df = df_edit.copy()
+                    query_del = "DELETE FROM nilai_to"
+                    params_del = ()
+
+                st.info(f"Ditemukan **{len(target_df)} record** yang cocok dengan kriteria di atas.")
+                konfirm_massal = st.checkbox(
+                    f"Saya memahami tindakan ini akan menghapus {len(target_df)} record secara permanen",
+                    key="konfirm_hapus_massal"
+                )
+                if st.button(
+                    f"🔥 Eksekusi Hapus Massal ({len(target_df)} Record)",
+                    type="primary",
+                    disabled=(not konfirm_massal or len(target_df) == 0),
+                    use_container_width=True
+                ):
+                    with get_connection() as conn:
+                        cursor = conn.cursor()
+                        cursor.execute(query_del, params_del)
+                        conn.commit()
+                    if kriteria_hapus == "Reset ke 60 Data Awal (Hapus semua data tambahan)":
+                        init_db()
+                    st.success(f"✅ Penghapusan massal berhasil dijalankan (**{len(target_df)} record** diproses)!")
+                    st.rerun()
 
 # ==========================================
 # 4. KELOLA AKUN USER (ADMIN ONLY)
