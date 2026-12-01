@@ -14,7 +14,7 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# --- INJEKSI CSS: LATAR BIRU TENANG, TERANG & TIPIS + DAFTAR CAPAIAN TANPA GARIS ---
+# --- INJEKSI CSS: LATAR BIRU TENANG, TERANG & TIPIS + SEMUA TABEL TANPA GARIS ---
 st.markdown("""
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
@@ -186,88 +186,97 @@ st.markdown("""
         margin-bottom: 0.35rem;
     }
 
-    /* TABEL REKAP CAPAIAN TANPA GARIS (BORDERLESS & CLEAN) */
-    .rekap-scroll {
+    /* SEMUA TABEL TANPA GARIS (BORDERLESS & CLEAN) */
+    [data-testid="stDataFrame"],
+    [data-testid="stTable"] {
+        border: none !important;
+    }
+    .clean-table-scroll {
+        width: 100%;
+        overflow-x: auto;
         overflow-y: auto;
         border: none !important;
         background: transparent !important;
-        padding-right: 4px;
+        padding-right: 2px;
     }
-    .rekap-scroll::-webkit-scrollbar {
+    .clean-table-scroll::-webkit-scrollbar {
         width: 5px;
+        height: 5px;
     }
-    .rekap-scroll::-webkit-scrollbar-thumb {
+    .clean-table-scroll::-webkit-scrollbar-thumb {
         background: #CBDFF5;
         border-radius: 999px;
     }
-    table.rekap-clean {
+    table.clean-borderless {
         width: 100%;
         border-collapse: collapse;
+        border-spacing: 0;
         border: none !important;
         background: transparent !important;
-        font-size: 0.86rem;
+        font-size: 0.85rem;
     }
-    table.rekap-clean thead th {
+    table.clean-borderless thead,
+    table.clean-borderless tbody,
+    table.clean-borderless tr,
+    table.clean-borderless th,
+    table.clean-borderless td {
+        border: none !important;
+        outline: none !important;
+    }
+    table.clean-borderless thead th {
         position: sticky;
         top: 0;
         background-color: #E4F0FD;
         color: #0369A1;
         font-weight: 700;
-        font-size: 0.75rem;
+        font-size: 0.74rem;
         text-transform: uppercase;
         letter-spacing: 0.04em;
         padding: 9px 12px;
         text-align: left;
-        border: none !important;
+        white-space: nowrap;
         z-index: 1;
     }
-    table.rekap-clean thead th:first-child {
+    table.clean-borderless thead th:first-child {
         border-top-left-radius: 8px;
         border-bottom-left-radius: 8px;
     }
-    table.rekap-clean thead th:last-child {
-        text-align: right;
+    table.clean-borderless thead th:last-child {
         border-top-right-radius: 8px;
         border-bottom-right-radius: 8px;
     }
-    table.rekap-clean tbody tr {
-        border: none !important;
+    table.clean-borderless tbody tr {
         transition: background-color 0.18s ease;
     }
-    table.rekap-clean tbody tr:nth-child(even) {
-        background-color: rgba(255, 255, 255, 0.45);
+    table.clean-borderless tbody tr:nth-child(even) {
+        background-color: rgba(241, 247, 254, 0.65);
     }
-    table.rekap-clean tbody tr:hover {
-        background-color: rgba(255, 255, 255, 0.90);
+    table.clean-borderless tbody tr:hover {
+        background-color: rgba(224, 242, 254, 0.75);
     }
-    table.rekap-clean tbody td {
+    table.clean-borderless tbody td {
         padding: 8px 12px;
-        border: none !important;
         color: #1E293B;
         vertical-align: middle;
-    }
-    table.rekap-clean tbody td.col-no {
-        font-weight: 600;
-        color: #64748B;
-        width: 48px;
         white-space: nowrap;
+    }
+    table.clean-borderless .align-right {
+        text-align: right;
         font-variant-numeric: tabular-nums;
     }
-    table.rekap-clean tbody td.col-nama {
-        font-weight: 500;
-        color: #0F172A;
-    }
-    table.rekap-clean tbody td.col-to {
+    table.clean-borderless .cell-muted {
         color: #64748B;
         font-size: 0.80rem;
-        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
     }
-    table.rekap-clean tbody td.col-skor {
-        text-align: right;
+    table.clean-borderless .cell-accent {
         font-weight: 700;
         color: #0284C7;
         font-variant-numeric: tabular-nums;
-        white-space: nowrap;
+    }
+    table.clean-borderless .cell-primary {
+        font-weight: 500;
+        color: #0F172A;
     }
 
     /* Divider lembut */
@@ -443,29 +452,59 @@ def buat_tabel_rekap_subtes(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFram
     rekap_df['Skor'] = rekap_df['Skor'].apply(lambda x: f"{round(x, 2):g}")
     return rekap_df
 
-def render_rekap_tanpa_garis(df_rekap: pd.DataFrame, height: int = 360):
-    """Merender daftar capaian siswa secara bersih tanpa garis pembatas atau bingkai luar."""
-    rows_html = []
-    for _, r in df_rekap.iterrows():
-        no_txt = html.escape(str(r['No.']))
-        nama_txt = html.escape(str(r['Nama Siswa']))
-        to_txt = html.escape(str(r['Seri TO']))
-        skor_txt = html.escape(str(r['Skor']))
-        rows_html.append(
-            f"<tr>"
-            f"<td class='col-no'>{no_txt}</td>"
-            f"<td class='col-nama'>{nama_txt}</td>"
-            f"<td class='col-to'>{to_txt}</td>"
-            f"<td class='col-skor'>{skor_txt}</td>"
-            f"</tr>"
-        )
+def render_tabel_tanpa_garis(
+    df_tabel: pd.DataFrame,
+    height: int | None = None,
+    right_cols: list[str] | None = None,
+    accent_cols: list[str] | None = None,
+    muted_cols: list[str] | None = None
+):
+    """Merender seluruh jenis tabel secara bersih tanpa garis tepi maupun garis sel."""
+    right_set = set(right_cols or [])
+    accent_set = set(accent_cols or [])
+    muted_set = set(muted_cols or [])
 
+    # Deteksi otomatis kolom numerik untuk perataan kanan apabila tidak ditentukan manual
+    for col in df_tabel.columns:
+        if pd.api.types.is_numeric_dtype(df_tabel[col]):
+            right_set.add(col)
+
+    headers_html = []
+    for col in df_tabel.columns:
+        th_cls = " class='align-right'" if col in right_set else ""
+        headers_html.append(f"<th{th_cls}>{html.escape(str(col))}</th>")
+
+    rows_html = []
+    for _, row in df_tabel.iterrows():
+        cells_html = []
+        for col in df_tabel.columns:
+            val = row[col]
+            if pd.isna(val):
+                val_str = "-"
+            elif isinstance(val, float):
+                val_str = f"{round(val, 2):g}"
+            else:
+                val_str = str(val)
+
+            classes = []
+            if col in right_set:
+                classes.append("align-right")
+            if col in accent_set:
+                classes.append("cell-accent")
+            elif col in muted_set:
+                classes.append("cell-muted")
+            elif col not in right_set:
+                classes.append("cell-primary")
+
+            cls_attr = f" class='{' '.join(classes)}'" if classes else ""
+            cells_html.append(f"<td{cls_attr}>{html.escape(val_str)}</td>")
+        rows_html.append(f"<tr>{''.join(cells_html)}</tr>")
+
+    style_attr = f" style='max-height: {height}px;'" if height else ""
     table_html = (
-        f"<div class='rekap-scroll' style='max-height: {height}px;'>"
-        f"<table class='rekap-clean'>"
-        f"<thead><tr>"
-        f"<th>No.</th><th>Nama Siswa</th><th>Seri TO</th><th>Skor</th>"
-        f"</tr></thead>"
+        f"<div class='clean-table-scroll'{style_attr}>"
+        f"<table class='clean-borderless'>"
+        f"<thead><tr>{''.join(headers_html)}</tr></thead>"
         f"<tbody>{''.join(rows_html)}</tbody>"
         f"</table>"
         f"</div>"
@@ -852,7 +891,13 @@ if menu == "📊 Dashboard & Grafik Nilai":
                             st.write("")
                             st.markdown("##### ✨ Sorotan Capaian Rata-rata UTBK")
                             sorotan_avg_df = buat_tabel_sorotan(df_capai, 'total_utbk')
-                            st.dataframe(sorotan_avg_df, use_container_width=True, hide_index=True, height=215)
+                            render_tabel_tanpa_garis(
+                                sorotan_avg_df,
+                                height=225,
+                                right_cols=['Skor'],
+                                accent_cols=['Skor'],
+                                muted_cols=['No.', 'Seri TO']
+                            )
 
                     st.divider()
                     st.markdown(f"#### 🧩 Rincian Diagram 7 Sub-tes UTBK (Skala 50) — `{sel_to_pie}`")
@@ -906,9 +951,15 @@ if menu == "📊 Dashboard & Grafik Nilai":
 
                                         st.markdown(f"**✨ Sorotan Capaian {label_sub}**")
                                         sorotan_df = buat_tabel_sorotan(df_capai, col_db)
-                                        st.dataframe(sorotan_df, use_container_width=True, hide_index=True, height=212)
+                                        render_tabel_tanpa_garis(
+                                            sorotan_df,
+                                            height=220,
+                                            right_cols=['Skor'],
+                                            accent_cols=['Skor'],
+                                            muted_cols=['No.', 'Seri TO']
+                                        )
 
-                    # Tabel Ringkasan Skala 50 (Rata-rata + 7 Sub-tes UTBK)
+                    # Tabel Ringkasan Skala 50 (TANPA GARIS)
                     st.divider()
                     with st.container(border=True):
                         st.markdown("##### 📊 Tabel Ringkasan Ketercapaian Skala 50 (Rata-rata & Sub-tes)")
@@ -923,15 +974,24 @@ if menu == "📊 Dashboard & Grafik Nilai":
                                 pct = (jml / len(df_capai) * 100) if len(df_capai) > 0 else 0
                                 row_dict[kat] = f"{jml} ({pct:.1f}%)"
                             rekap_rows.append(row_dict)
-                        st.dataframe(pd.DataFrame(rekap_rows), use_container_width=True, hide_index=True)
+                        render_tabel_tanpa_garis(
+                            pd.DataFrame(rekap_rows),
+                            right_cols=URUTAN_KATEGORI
+                        )
 
-                    # Daftar Capaian Skor Siswa (TANPA GARIS & BERNUANSA HALUS)
+                    # Daftar Capaian Skor Siswa (TANPA GARIS)
                     st.divider()
                     st.subheader("📋 Daftar Capaian Skor Siswa (Rata-rata & per Sub-tes)")
 
                     st.markdown("**🌟 Rekap Utama: Rata-rata / Total Skor UTBK**")
                     df_rekap_avg = buat_tabel_rekap_subtes(df_capai, 'total_utbk')
-                    render_rekap_tanpa_garis(df_rekap_avg, height=340)
+                    render_tabel_tanpa_garis(
+                        df_rekap_avg,
+                        height=340,
+                        right_cols=['Skor'],
+                        accent_cols=['Skor'],
+                        muted_cols=['No.', 'Seri TO']
+                    )
 
                     st.write("")
                     st.markdown("##### 📝 Rekapitulasi per Sub-tes UTBK")
@@ -943,7 +1003,13 @@ if menu == "📊 Dashboard & Grafik Nilai":
                                 with cols_rekap[j]:
                                     st.markdown(f"**📝 Rekap {label_sub}**")
                                     df_rekap_sub = buat_tabel_rekap_subtes(df_capai, col_db)
-                                    render_rekap_tanpa_garis(df_rekap_sub, height=360)
+                                    render_tabel_tanpa_garis(
+                                        df_rekap_sub,
+                                        height=360,
+                                        right_cols=['Skor'],
+                                        accent_cols=['Skor'],
+                                        muted_cols=['No.', 'Seri TO']
+                                    )
                         st.write("")
 
                 else:
@@ -991,20 +1057,32 @@ if menu == "📊 Dashboard & Grafik Nilai":
 
                         with col_p2:
                             st.markdown(f"##### Rincian Skala 50 ({mode_tampilan_pie})")
-                            st.dataframe(
+                            render_tabel_tanpa_garis(
                                 counts_df[['Kategori Skor', 'Jumlah', 'Persentase (%)']],
-                                use_container_width=True,
-                                hide_index=True
+                                right_cols=['Jumlah', 'Persentase (%)'],
+                                accent_cols=['Jumlah']
                             )
 
+                            st.write("")
                             st.markdown(f"##### ✨ Sorotan Capaian {mode_tampilan_pie}")
                             sorotan_df = buat_tabel_sorotan(df_capai, col_db)
-                            st.dataframe(sorotan_df, use_container_width=True, hide_index=True)
+                            render_tabel_tanpa_garis(
+                                sorotan_df,
+                                right_cols=['Skor'],
+                                accent_cols=['Skor'],
+                                muted_cols=['No.', 'Seri TO']
+                            )
 
                     st.divider()
                     st.subheader(f"📋 Daftar Capaian Skor Siswa — {mode_tampilan_pie}")
                     df_rekap_single = buat_tabel_rekap_subtes(df_capai, col_db)
-                    render_rekap_tanpa_garis(df_rekap_single, height=420)
+                    render_tabel_tanpa_garis(
+                        df_rekap_single,
+                        height=420,
+                        right_cols=['Skor'],
+                        accent_cols=['Skor'],
+                        muted_cols=['No.', 'Seri TO']
+                    )
 
         # --- TAB 2: GRAFIK UTBK ---
         with tab_utbk:
@@ -1095,13 +1173,19 @@ if menu == "📊 Dashboard & Grafik Nilai":
                 fig_tka = terapkan_gaya_plotly(fig_tka, height=440, is_pie=False)
                 st.plotly_chart(fig_tka, use_container_width=True)
 
-        # --- TAB 4: TABEL DATA LENGKAP ---
+        # --- TAB 4: TABEL DATA LENGKAP (TANPA GARIS) ---
         with tab_data:
             st.write("")
             with st.container(border=True):
                 st.subheader("📋 Data Mentah Rekapitulasi TO")
-                st.dataframe(filtered_df, use_container_width=True)
+                render_tabel_tanpa_garis(
+                    filtered_df,
+                    height=500,
+                    accent_cols=['total_utbk'],
+                    muted_cols=['id', 'nis', 'tanggal']
+                )
 
+                st.write("")
                 csv = filtered_df.to_csv(index=False).encode('utf-8')
                 st.download_button(
                     label="📥 Download Rekap Data (CSV)",
@@ -1212,7 +1296,12 @@ elif menu == "✏️ Edit / Hapus Data TO (Admin)":
         st.info("Belum ada data nilai untuk dikelola.")
     else:
         with st.container(border=True):
-            st.dataframe(df_edit, use_container_width=True)
+            render_tabel_tanpa_garis(
+                df_edit,
+                height=420,
+                accent_cols=['id', 'total_utbk'],
+                muted_cols=['nis', 'tanggal']
+            )
         st.divider()
 
         col_act1, col_act2 = st.columns([1, 2])
@@ -1328,7 +1417,7 @@ elif menu == "👥 Kelola Akun User (Admin)":
             st.subheader("📋 Daftar Akun Terdaftar")
             with get_connection() as conn:
                 df_users = pd.read_sql_query("SELECT email AS 'Email / ID User', role AS 'Role / Hak Akses' FROM users", conn)
-            st.dataframe(df_users, use_container_width=True)
+            render_tabel_tanpa_garis(df_users, accent_cols=['Role / Hak Akses'])
 
             st.divider()
             st.subheader("🗑️ Hapus Akun User")
