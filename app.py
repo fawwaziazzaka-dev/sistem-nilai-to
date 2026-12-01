@@ -14,7 +14,7 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# --- INJEKSI CSS: LATAR BIRU TENANG, TERANG & TIPIS + KLASEMEN TANPA GARIS ---
+# --- INJEKSI CSS: LATAR BIRU TENANG, TERANG & TIPIS + DAFTAR CAPAIAN TANPA GARIS ---
 st.markdown("""
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
@@ -186,28 +186,28 @@ st.markdown("""
         margin-bottom: 0.35rem;
     }
 
-    /* TABEL KLASEMEN TANPA GARIS (BORDERLESS & CLEAN) */
-    .klasemen-scroll {
+    /* TABEL REKAP CAPAIAN TANPA GARIS (BORDERLESS & CLEAN) */
+    .rekap-scroll {
         overflow-y: auto;
         border: none !important;
         background: transparent !important;
         padding-right: 4px;
     }
-    .klasemen-scroll::-webkit-scrollbar {
+    .rekap-scroll::-webkit-scrollbar {
         width: 5px;
     }
-    .klasemen-scroll::-webkit-scrollbar-thumb {
+    .rekap-scroll::-webkit-scrollbar-thumb {
         background: #CBDFF5;
         border-radius: 999px;
     }
-    table.klasemen-clean {
+    table.rekap-clean {
         width: 100%;
         border-collapse: collapse;
         border: none !important;
         background: transparent !important;
         font-size: 0.86rem;
     }
-    table.klasemen-clean thead th {
+    table.rekap-clean thead th {
         position: sticky;
         top: 0;
         background-color: #E4F0FD;
@@ -221,47 +221,48 @@ st.markdown("""
         border: none !important;
         z-index: 1;
     }
-    table.klasemen-clean thead th:first-child {
+    table.rekap-clean thead th:first-child {
         border-top-left-radius: 8px;
         border-bottom-left-radius: 8px;
     }
-    table.klasemen-clean thead th:last-child {
+    table.rekap-clean thead th:last-child {
         text-align: right;
         border-top-right-radius: 8px;
         border-bottom-right-radius: 8px;
     }
-    table.klasemen-clean tbody tr {
+    table.rekap-clean tbody tr {
         border: none !important;
         transition: background-color 0.18s ease;
     }
-    table.klasemen-clean tbody tr:nth-child(even) {
+    table.rekap-clean tbody tr:nth-child(even) {
         background-color: rgba(255, 255, 255, 0.45);
     }
-    table.klasemen-clean tbody tr:hover {
+    table.rekap-clean tbody tr:hover {
         background-color: rgba(255, 255, 255, 0.90);
     }
-    table.klasemen-clean tbody td {
+    table.rekap-clean tbody td {
         padding: 8px 12px;
         border: none !important;
         color: #1E293B;
         vertical-align: middle;
     }
-    table.klasemen-clean tbody td.col-rank {
-        font-weight: 700;
-        color: #0F172A;
-        width: 68px;
+    table.rekap-clean tbody td.col-no {
+        font-weight: 600;
+        color: #64748B;
+        width: 48px;
         white-space: nowrap;
+        font-variant-numeric: tabular-nums;
     }
-    table.klasemen-clean tbody td.col-nama {
+    table.rekap-clean tbody td.col-nama {
         font-weight: 500;
         color: #0F172A;
     }
-    table.klasemen-clean tbody td.col-to {
+    table.rekap-clean tbody td.col-to {
         color: #64748B;
         font-size: 0.80rem;
         white-space: nowrap;
     }
-    table.klasemen-clean tbody td.col-skor {
+    table.rekap-clean tbody td.col-skor {
         text-align: right;
         font-weight: 700;
         color: #0284C7;
@@ -417,55 +418,42 @@ def susun_data_pie_dengan_siswa(df_sumber: pd.DataFrame, col_db: str) -> pd.Data
         })
     return pd.DataFrame(rows)
 
-def buat_tabel_top5(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
-    """Mengambil peringkat Top 1-5 siswa berdasarkan skor pada kolom sub-tes tertentu."""
-    top_df = (
+def buat_tabel_sorotan(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
+    """Mengambil 5 catatan capaian skor tertinggi pada kolom tertentu secara netral."""
+    sorotan_df = (
         df_sumber[['nama', 'nama_to', col_db]]
         .sort_values(by=col_db, ascending=False)
         .head(5)
         .reset_index(drop=True)
     )
-    medals = ["🥇 1", "🥈 2", "🥉 3", "#4", "#5"]
-    top_df.insert(0, 'Rank', medals[:len(top_df)])
-    top_df.columns = ['Rank', 'Nama Siswa', 'Seri TO', 'Skor']
-    top_df['Skor'] = top_df['Skor'].apply(lambda x: f"{round(x, 2):g}")
-    return top_df
+    sorotan_df.insert(0, 'No.', [str(i) for i in range(1, len(sorotan_df) + 1)])
+    sorotan_df.columns = ['No.', 'Nama Siswa', 'Seri TO', 'Skor']
+    sorotan_df['Skor'] = sorotan_df['Skor'].apply(lambda x: f"{round(x, 2):g}")
+    return sorotan_df
 
-def buat_tabel_klasemen_subtes(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
-    """Menyusun tabel klasemen peringkat ke bawah untuk satu sub-tes / kategori tertentu."""
-    klasemen_df = (
+def buat_tabel_rekap_subtes(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
+    """Menyusun daftar capaian skor siswa dari nilai tertinggi ke bawah secara netral."""
+    rekap_df = (
         df_sumber[['nama', 'nama_to', col_db]]
         .sort_values(by=col_db, ascending=False)
         .reset_index(drop=True)
     )
+    rekap_df.insert(0, 'No.', [str(i) for i in range(1, len(rekap_df) + 1)])
+    rekap_df.columns = ['No.', 'Nama Siswa', 'Seri TO', 'Skor']
+    rekap_df['Skor'] = rekap_df['Skor'].apply(lambda x: f"{round(x, 2):g}")
+    return rekap_df
 
-    rank_labels = []
-    for i in range(1, len(klasemen_df) + 1):
-        if i == 1:
-            rank_labels.append("🥇 1")
-        elif i == 2:
-            rank_labels.append("🥈 2")
-        elif i == 3:
-            rank_labels.append("🥉 3")
-        else:
-            rank_labels.append(str(i))
-
-    klasemen_df.insert(0, 'Rank', rank_labels)
-    klasemen_df.columns = ['Rank', 'Nama Siswa', 'Seri TO', 'Skor']
-    klasemen_df['Skor'] = klasemen_df['Skor'].apply(lambda x: f"{round(x, 2):g}")
-    return klasemen_df
-
-def render_klasemen_tanpa_garis(df_klasemen: pd.DataFrame, height: int = 360):
-    """Merender tabel klasemen bersih tanpa garis pembatas atau bingkai luar."""
+def render_rekap_tanpa_garis(df_rekap: pd.DataFrame, height: int = 360):
+    """Merender daftar capaian siswa secara bersih tanpa garis pembatas atau bingkai luar."""
     rows_html = []
-    for _, r in df_klasemen.iterrows():
-        rank_txt = html.escape(str(r['Rank']))
+    for _, r in df_rekap.iterrows():
+        no_txt = html.escape(str(r['No.']))
         nama_txt = html.escape(str(r['Nama Siswa']))
         to_txt = html.escape(str(r['Seri TO']))
         skor_txt = html.escape(str(r['Skor']))
         rows_html.append(
             f"<tr>"
-            f"<td class='col-rank'>{rank_txt}</td>"
+            f"<td class='col-no'>{no_txt}</td>"
             f"<td class='col-nama'>{nama_txt}</td>"
             f"<td class='col-to'>{to_txt}</td>"
             f"<td class='col-skor'>{skor_txt}</td>"
@@ -473,10 +461,10 @@ def render_klasemen_tanpa_garis(df_klasemen: pd.DataFrame, height: int = 360):
         )
 
     table_html = (
-        f"<div class='klasemen-scroll' style='max-height: {height}px;'>"
-        f"<table class='klasemen-clean'>"
+        f"<div class='rekap-scroll' style='max-height: {height}px;'>"
+        f"<table class='rekap-clean'>"
         f"<thead><tr>"
-        f"<th>Rank</th><th>Nama Siswa</th><th>Seri TO</th><th>Skor</th>"
+        f"<th>No.</th><th>Nama Siswa</th><th>Seri TO</th><th>Skor</th>"
         f"</tr></thead>"
         f"<tbody>{''.join(rows_html)}</tbody>"
         f"</table>"
@@ -680,7 +668,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
     st.markdown("""
         <div class="dashboard-header">
             <h1 class="dashboard-title">📈 Dashboard Rekap & Analisis Nilai Try Out</h1>
-            <p class="dashboard-subtitle">Visualisasi distribusi capaian skor skala 50, tren perkembangan UTBK & TKA, serta klasemen peringkat siswa.</p>
+            <p class="dashboard-subtitle">Visualisasi distribusi capaian skor skala 50, tren perkembangan UTBK & TKA, serta rekapitulasi nilai siswa.</p>
         </div>
     """, unsafe_allow_html=True)
 
@@ -736,7 +724,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
             "📋 Tabel Data Lengkap"
         ])
 
-        # --- TAB 1: DIAGRAM (HERO DONUT RATA-RATA, PIE SUB-TES, RINGKASAN & KLASEMEN) ---
+        # --- TAB 1: DIAGRAM (HERO DONUT RATA-RATA, PIE SUB-TES, RINGKASAN & REKAP) ---
         with tab_diagram:
             st.write("")
             opsi_subtes_pie = {
@@ -849,7 +837,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
                                     <div class="kpi-card">
                                         <div class="kpi-label">Tertinggi</div>
                                         <div class="kpi-value" style="color:#059669;">{max_utbk:.2f}</div>
-                                        <div class="kpi-sub">🏆 {best_row['nama'].split()[0]}</div>
+                                        <div class="kpi-sub">✨ {best_row['nama'].split()[0]}</div>
                                     </div>
                                 """, unsafe_allow_html=True)
                             with k3:
@@ -862,9 +850,9 @@ if menu == "📊 Dashboard & Grafik Nilai":
                                 """, unsafe_allow_html=True)
 
                             st.write("")
-                            st.markdown("##### 🏆 Top 1–5 Rata-rata UTBK")
-                            top5_avg_df = buat_tabel_top5(df_capai, 'total_utbk')
-                            st.dataframe(top5_avg_df, use_container_width=True, hide_index=True, height=215)
+                            st.markdown("##### ✨ Sorotan Capaian Rata-rata UTBK")
+                            sorotan_avg_df = buat_tabel_sorotan(df_capai, 'total_utbk')
+                            st.dataframe(sorotan_avg_df, use_container_width=True, hide_index=True, height=215)
 
                     st.divider()
                     st.markdown(f"#### 🧩 Rincian Diagram 7 Sub-tes UTBK (Skala 50) — `{sel_to_pie}`")
@@ -916,9 +904,9 @@ if menu == "📊 Dashboard & Grafik Nilai":
                                         fig_pie = terapkan_gaya_plotly(fig_pie, height=315, is_pie=True)
                                         st.plotly_chart(fig_pie, use_container_width=True)
 
-                                        st.markdown(f"**🏆 Top 1–5 {label_sub}**")
-                                        top5_df = buat_tabel_top5(df_capai, col_db)
-                                        st.dataframe(top5_df, use_container_width=True, hide_index=True, height=212)
+                                        st.markdown(f"**✨ Sorotan Capaian {label_sub}**")
+                                        sorotan_df = buat_tabel_sorotan(df_capai, col_db)
+                                        st.dataframe(sorotan_df, use_container_width=True, hide_index=True, height=212)
 
                     # Tabel Ringkasan Skala 50 (Rata-rata + 7 Sub-tes UTBK)
                     st.divider()
@@ -937,25 +925,25 @@ if menu == "📊 Dashboard & Grafik Nilai":
                             rekap_rows.append(row_dict)
                         st.dataframe(pd.DataFrame(rekap_rows), use_container_width=True, hide_index=True)
 
-                    # Klasemen Peringkat Siswa Terpisah (TANPA GARIS)
+                    # Daftar Capaian Skor Siswa (TANPA GARIS & BERNUANSA HALUS)
                     st.divider()
-                    st.subheader("🏆 Klasemen Peringkat Siswa (Rata-rata & per Sub-tes)")
+                    st.subheader("📋 Daftar Capaian Skor Siswa (Rata-rata & per Sub-tes)")
 
-                    st.markdown("**🌟 Klasemen Utama: Rata-rata / Total Skor UTBK**")
-                    df_rank_avg = buat_tabel_klasemen_subtes(df_capai, 'total_utbk')
-                    render_klasemen_tanpa_garis(df_rank_avg, height=340)
+                    st.markdown("**🌟 Rekap Utama: Rata-rata / Total Skor UTBK**")
+                    df_rekap_avg = buat_tabel_rekap_subtes(df_capai, 'total_utbk')
+                    render_rekap_tanpa_garis(df_rekap_avg, height=340)
 
                     st.write("")
-                    st.markdown("##### 📋 Klasemen per Sub-tes UTBK")
+                    st.markdown("##### 📝 Rekapitulasi per Sub-tes UTBK")
                     for i in range(0, len(subtest_items), 3):
-                        cols_rank = st.columns(3)
+                        cols_rekap = st.columns(3)
                         for j in range(3):
                             if i + j < len(subtest_items):
                                 col_db, label_sub = subtest_items[i + j]
-                                with cols_rank[j]:
-                                    st.markdown(f"**📋 Klasemen {label_sub}**")
-                                    df_rank_sub = buat_tabel_klasemen_subtes(df_capai, col_db)
-                                    render_klasemen_tanpa_garis(df_rank_sub, height=360)
+                                with cols_rekap[j]:
+                                    st.markdown(f"**📝 Rekap {label_sub}**")
+                                    df_rekap_sub = buat_tabel_rekap_subtes(df_capai, col_db)
+                                    render_rekap_tanpa_garis(df_rekap_sub, height=360)
                         st.write("")
 
                 else:
@@ -1009,14 +997,14 @@ if menu == "📊 Dashboard & Grafik Nilai":
                                 hide_index=True
                             )
 
-                            st.markdown(f"##### 🏆 Top 1–5 {mode_tampilan_pie}")
-                            top_df = buat_tabel_top5(df_capai, col_db)
-                            st.dataframe(top_df, use_container_width=True, hide_index=True)
+                            st.markdown(f"##### ✨ Sorotan Capaian {mode_tampilan_pie}")
+                            sorotan_df = buat_tabel_sorotan(df_capai, col_db)
+                            st.dataframe(sorotan_df, use_container_width=True, hide_index=True)
 
                     st.divider()
-                    st.subheader(f"🏆 Klasemen Peringkat Siswa — {mode_tampilan_pie}")
-                    df_rank_single = buat_tabel_klasemen_subtes(df_capai, col_db)
-                    render_klasemen_tanpa_garis(df_rank_single, height=420)
+                    st.subheader(f"📋 Daftar Capaian Skor Siswa — {mode_tampilan_pie}")
+                    df_rekap_single = buat_tabel_rekap_subtes(df_capai, col_db)
+                    render_rekap_tanpa_garis(df_rekap_single, height=420)
 
         # --- TAB 2: GRAFIK UTBK ---
         with tab_utbk:
