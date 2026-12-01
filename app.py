@@ -4,6 +4,8 @@ import pandas as pd
 import plotly.express as px
 import hashlib
 import html
+import io
+import re
 from datetime import date
 
 # --- KONFIGURASI HALAMAN STREAMLIT ---
@@ -308,7 +310,7 @@ DAFTAR_MAPEL_PILIHAN = [
     "Bahasa Korea"
 ]
 
-# KONFIGURASI RENTANG KETERCAPAIAN SKOR SKALA 50 (HARMONIOUS GRADIENT PALETTE)
+# KONFIGURASI RENTANG KETERCAPAIAN SKOR SKALA 50
 URUTAN_KATEGORI = [
     "≥ 800",
     "750 - 799",
@@ -322,25 +324,283 @@ URUTAN_KATEGORI = [
     "< 400"
 ]
 
-# Palet harmonis untuk latar terang: Emerald-Teal -> Sky-Indigo -> Amber-Rose
 WARNA_KATEGORI = {
-    "≥ 800": "#059669",      # Deep Emerald
-    "750 - 799": "#10B981",  # Mint Emerald
-    "700 - 749": "#14B8A6",  # Calm Teal
-    "650 - 699": "#0284C7",  # Clear Sky Blue
-    "600 - 649": "#3B82F6",  # Royal Azure
-    "550 - 599": "#6366F1",  # Soft Indigo
-    "500 - 549": "#8B5CF6",  # Muted Violet
-    "450 - 499": "#F59E0B",  # Warm Amber
-    "400 - 449": "#F97316",  # Soft Tangerine
-    "< 400": "#E11D48"       # Muted Rose
+    "≥ 800": "#059669",
+    "750 - 799": "#10B981",
+    "700 - 749": "#14B8A6",
+    "650 - 699": "#0284C7",
+    "600 - 649": "#3B82F6",
+    "550 - 599": "#6366F1",
+    "500 - 549": "#8B5CF6",
+    "450 - 499": "#F59E0B",
+    "400 - 449": "#F97316",
+    "< 400": "#E11D48"
 }
 
-# Palet harmonis untuk Line Chart di atas kanvas putih
 PALET_GARIS_HARMONIS = [
     "#0284C7", "#059669", "#D97706", "#7C3AED",
     "#DB2777", "#0D9488", "#EA580C", "#2563EB"
 ]
+
+KOLOM_IMPORT_STANDAR = [
+    "nis", "nama", "kategori", "nama_to", "tanggal",
+    "tka_b_indo", "tka_b_inggris", "tka_math",
+    "tka_mapel1_nama", "tka_mapel1_nilai", "tka_mapel2_nama", "tka_mapel2_nilai",
+    "utbk_pu", "utbk_pk", "utbk_ppu", "utbk_pbm",
+    "utbk_lit_indo", "utbk_lit_ing", "utbk_pm", "total_utbk"
+]
+
+ALIAS_KOLOM_IMPORT = {
+    "nis": "nis",
+    "nis siswa": "nis",
+    "id siswa": "nis",
+    "nama": "nama",
+    "nama siswa": "nama",
+    "nama lengkap": "nama",
+    "kategori": "kategori",
+    "kategori to": "kategori",
+    "jenis to": "kategori",
+    "nama_to": "nama_to",
+    "nama to": "nama_to",
+    "seri to": "nama_to",
+    "try out": "nama_to",
+    "to": "nama_to",
+    "tanggal": "tanggal",
+    "tgl": "tanggal",
+    "tanggal pelaksanaan": "tanggal",
+    "tka_b_indo": "tka_b_indo",
+    "tka b indo": "tka_b_indo",
+    "tka bahasa indonesia": "tka_b_indo",
+    "tka_b_inggris": "tka_b_inggris",
+    "tka b inggris": "tka_b_inggris",
+    "tka bahasa inggris": "tka_b_inggris",
+    "tka_math": "tka_math",
+    "tka matematika": "tka_math",
+    "tka mtk": "tka_math",
+    "tka_mapel1_nama": "tka_mapel1_nama",
+    "mapel pilihan 1": "tka_mapel1_nama",
+    "tka_mapel1_nilai": "tka_mapel1_nilai",
+    "nilai mapel pilihan 1": "tka_mapel1_nilai",
+    "tka_mapel2_nama": "tka_mapel2_nama",
+    "mapel pilihan 2": "tka_mapel2_nama",
+    "tka_mapel2_nilai": "tka_mapel2_nilai",
+    "nilai mapel pilihan 2": "tka_mapel2_nilai",
+    "utbk_pu": "utbk_pu",
+    "pu": "utbk_pu",
+    "penalaran umum": "utbk_pu",
+    "utbk_pk": "utbk_pk",
+    "pk": "utbk_pk",
+    "pengetahuan kuantitatif": "utbk_pk",
+    "utbk_ppu": "utbk_ppu",
+    "ppu": "utbk_ppu",
+    "utbk_pbm": "utbk_pbm",
+    "pbm": "utbk_pbm",
+    "utbk_lit_indo": "utbk_lit_indo",
+    "lit indo": "utbk_lit_indo",
+    "literasi b indo": "utbk_lit_indo",
+    "literasi bahasa indonesia": "utbk_lit_indo",
+    "utbk_lit_ing": "utbk_lit_ing",
+    "lit ing": "utbk_lit_ing",
+    "literasi b ing": "utbk_lit_ing",
+    "literasi bahasa inggris": "utbk_lit_ing",
+    "utbk_pm": "utbk_pm",
+    "pm": "utbk_pm",
+    "penalaran matematika": "utbk_pm",
+    "total_utbk": "total_utbk",
+    "total utbk": "total_utbk",
+    "rata-rata utbk": "total_utbk",
+    "rata rata utbk": "total_utbk",
+    "skor utbk": "total_utbk"
+}
+
+def buat_template_df() -> pd.DataFrame:
+    """Membuat contoh DataFrame template siap unduh untuk Excel / CSV."""
+    return pd.DataFrame([
+        {
+            "nis": "SISWA-21",
+            "nama": "Contoh Nama Siswa",
+            "kategori": "Eksternal",
+            "nama_to": "TO 4",
+            "tanggal": str(date.today()),
+            "tka_b_indo": 0,
+            "tka_b_inggris": 0,
+            "tka_math": 0,
+            "tka_mapel1_nama": "-",
+            "tka_mapel1_nilai": 0,
+            "tka_mapel2_nama": "-",
+            "tka_mapel2_nilai": 0,
+            "utbk_pu": 560,
+            "utbk_pk": 540,
+            "utbk_ppu": 580,
+            "utbk_pbm": 550,
+            "utbk_lit_indo": 590,
+            "utbk_lit_ing": 570,
+            "utbk_pm": 530,
+            "total_utbk": 0
+        }
+    ])
+
+def konversi_url_google_sheets(url: str) -> str | None:
+    """Mengubah tautan Google Sheets menjadi URL unduhan CSV langsung."""
+    match_id = re.search(r"/spreadsheets/d/([a-zA-Z0-9-_]+)", url.strip())
+    if not match_id:
+        return None
+    sheet_id = match_id.group(1)
+    match_gid = re.search(r"[#&?]gid=(\d+)", url.strip())
+    gid = match_gid.group(1) if match_gid else "0"
+    return f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=csv&gid={gid}"
+
+def proses_dataframe_import(df_mentah: pd.DataFrame) -> tuple[pd.DataFrame | None, str | None]:
+    """Menormalisasi header kolom, tipe data, dan menghitung rata-rata UTBK otomatis."""
+    if df_mentah is None or df_mentah.empty:
+        return None, "File atau sheet yang dimuat kosong."
+
+    df_clean = df_mentah.copy()
+    new_cols = []
+    for c in df_clean.columns:
+        key = re.sub(r"\s+", " ", str(c).strip().lower().replace(".", ""))
+        new_cols.append(ALIAS_KOLOM_IMPORT.get(key, key))
+    df_clean.columns = new_cols
+
+    # Hapus kolom duplikat jika ada alias yang bertabrakan
+    df_clean = df_clean.loc[:, ~df_clean.columns.duplicated()]
+
+    kolom_wajib = ["nis", "nama", "nama_to"]
+    kurang = [k for k in kolom_wajib if k not in df_clean.columns]
+    if kurang:
+        return None, f"Kolom wajib berikut tidak ditemukan: {', '.join(kurang)}. Gunakan template agar struktur sesuai."
+
+    # Tambahkan kolom opsional dengan nilai default jika belum ada
+    defaults = {
+        "kategori": "Eksternal",
+        "tanggal": str(date.today()),
+        "tka_b_indo": 0.0,
+        "tka_b_inggris": 0.0,
+        "tka_math": 0.0,
+        "tka_mapel1_nama": "-",
+        "tka_mapel1_nilai": 0.0,
+        "tka_mapel2_nama": "-",
+        "tka_mapel2_nilai": 0.0,
+        "utbk_pu": 0.0,
+        "utbk_pk": 0.0,
+        "utbk_ppu": 0.0,
+        "utbk_pbm": 0.0,
+        "utbk_lit_indo": 0.0,
+        "utbk_lit_ing": 0.0,
+        "utbk_pm": 0.0,
+        "total_utbk": 0.0
+    }
+    for col, val in defaults.items():
+        if col not in df_clean.columns:
+            df_clean[col] = val
+
+    df_clean = df_clean[KOLOM_IMPORT_STANDAR].copy()
+
+    # Bersihkan kolom teks wajib
+    for col in ["nis", "nama", "nama_to"]:
+        df_clean[col] = df_clean[col].fillna("").astype(str).str.strip()
+    df_clean = df_clean[(df_clean["nis"] != "") & (df_clean["nama"] != "") & (df_clean["nama_to"] != "")]
+
+    if df_clean.empty:
+        return None, "Tidak ada baris valid yang memiliki NIS, Nama Siswa, dan Seri TO."
+
+    # Normalisasi Kategori
+    df_clean["kategori"] = (
+        df_clean["kategori"]
+        .fillna("Eksternal")
+        .astype(str)
+        .str.strip()
+        .apply(lambda x: "Internal" if x.lower() == "internal" else "Eksternal")
+    )
+
+    # Normalisasi Tanggal
+    tgl_parsed = pd.to_datetime(df_clean["tanggal"], errors="coerce")
+    df_clean["tanggal"] = tgl_parsed.fillna(pd.Timestamp(date.today())).dt.strftime("%Y-%m-%d")
+
+    # Normalisasi Nama Mapel Pilihan
+    for col in ["tka_mapel1_nama", "tka_mapel2_nama"]:
+        df_clean[col] = (
+            df_clean[col]
+            .fillna("-")
+            .astype(str)
+            .str.strip()
+            .replace({"": "-", "nan": "-", "None": "-"})
+        )
+
+    # Normalisasi Kolom Angka
+    kolom_angka = [
+        "tka_b_indo", "tka_b_inggris", "tka_math",
+        "tka_mapel1_nilai", "tka_mapel2_nilai",
+        "utbk_pu", "utbk_pk", "utbk_ppu", "utbk_pbm",
+        "utbk_lit_indo", "utbk_lit_ing", "utbk_pm", "total_utbk"
+    ]
+    for col in kolom_angka:
+        # Mendukung format koma desimal Indonesia (misal "542,5" -> 542.5)
+        s_num = df_clean[col].astype(str).str.replace(",", ".", regex=False)
+        df_clean[col] = pd.to_numeric(s_num, errors="coerce").fillna(0.0)
+
+    # Hitung rata-rata UTBK otomatis jika total_utbk <= 0
+    sub_utbk = ["utbk_pu", "utbk_pk", "utbk_ppu", "utbk_pbm", "utbk_lit_indo", "utbk_lit_ing", "utbk_pm"]
+    mask_auto = df_clean["total_utbk"] <= 0
+    df_clean.loc[mask_auto, "total_utbk"] = (df_clean.loc[mask_auto, sub_utbk].sum(axis=1) / 7.0).round(2)
+
+    return df_clean.reset_index(drop=True), None
+
+def simpan_batch_nilai_to(df_siap: pd.DataFrame, mode_simpan: str) -> tuple[int, int]:
+    """Menyimpan banyak baris nilai TO sekaligus ke SQLite."""
+    jml_insert = 0
+    jml_update = 0
+
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        for _, r in df_siap.iterrows():
+            if mode_simpan == "Perbarui jika NIS + Seri TO sudah ada (Upsert)":
+                cursor.execute(
+                    "SELECT id FROM nilai_to WHERE LOWER(nis)=? AND LOWER(nama_to)=?",
+                    (r["nis"].lower(), r["nama_to"].lower())
+                )
+                existing = cursor.fetchone()
+                if existing:
+                    cursor.execute('''
+                        UPDATE nilai_to SET
+                            nama=?, kategori=?, tanggal=?,
+                            tka_b_indo=?, tka_b_inggris=?, tka_math=?,
+                            tka_mapel1_nama=?, tka_mapel1_nilai=?,
+                            tka_mapel2_nama=?, tka_mapel2_nilai=?,
+                            utbk_pu=?, utbk_pk=?, utbk_ppu=?, utbk_pbm=?,
+                            utbk_lit_indo=?, utbk_lit_ing=?, utbk_pm=?, total_utbk=?
+                        WHERE id=?
+                    ''', (
+                        r["nama"], r["kategori"], r["tanggal"],
+                        float(r["tka_b_indo"]), float(r["tka_b_inggris"]), float(r["tka_math"]),
+                        r["tka_mapel1_nama"], float(r["tka_mapel1_nilai"]),
+                        r["tka_mapel2_nama"], float(r["tka_mapel2_nilai"]),
+                        float(r["utbk_pu"]), float(r["utbk_pk"]), float(r["utbk_ppu"]), float(r["utbk_pbm"]),
+                        float(r["utbk_lit_indo"]), float(r["utbk_lit_ing"]), float(r["utbk_pm"]), float(r["total_utbk"]),
+                        existing[0]
+                    ))
+                    jml_update += 1
+                    continue
+
+            cursor.execute('''
+                INSERT INTO nilai_to (
+                    nis, nama, kategori, nama_to, tanggal,
+                    tka_b_indo, tka_b_inggris, tka_math,
+                    tka_mapel1_nama, tka_mapel1_nilai, tka_mapel2_nama, tka_mapel2_nilai,
+                    utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                r["nis"], r["nama"], r["kategori"], r["nama_to"], r["tanggal"],
+                float(r["tka_b_indo"]), float(r["tka_b_inggris"]), float(r["tka_math"]),
+                r["tka_mapel1_nama"], float(r["tka_mapel1_nilai"]),
+                r["tka_mapel2_nama"], float(r["tka_mapel2_nilai"]),
+                float(r["utbk_pu"]), float(r["utbk_pk"]), float(r["utbk_ppu"]), float(r["utbk_pbm"]),
+                float(r["utbk_lit_indo"]), float(r["utbk_lit_ing"]), float(r["utbk_pm"]), float(r["total_utbk"])
+            ))
+            jml_insert += 1
+
+        conn.commit()
+    return jml_insert, jml_update
 
 def terapkan_gaya_plotly(fig, height: int = 340, is_pie: bool = False):
     """Menyelaraskan tampilan grafik Plotly dengan kartu putih & latar biru tipis."""
@@ -464,7 +724,6 @@ def render_tabel_tanpa_garis(
     accent_set = set(accent_cols or [])
     muted_set = set(muted_cols or [])
 
-    # Deteksi otomatis kolom numerik untuk perataan kanan apabila tidak ditentukan manual
     for col in df_tabel.columns:
         if pd.api.types.is_numeric_dtype(df_tabel[col]):
             right_set.add(col)
@@ -763,7 +1022,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
             "📋 Tabel Data Lengkap"
         ])
 
-        # --- TAB 1: DIAGRAM (HERO DONUT RATA-RATA, PIE SUB-TES, RINGKASAN & REKAP) ---
+        # --- TAB 1: DIAGRAM ---
         with tab_diagram:
             st.write("")
             opsi_subtes_pie = {
@@ -792,9 +1051,6 @@ if menu == "📊 Dashboard & Grafik Nilai":
                 st.info("Tidak ada data pada seri TO yang dipilih.")
             else:
                 if mode_tampilan_pie == "Semua Sub-tes UTBK (Grid 7 Sub-tes)":
-                    # ============================================================
-                    # HERO SPOTLIGHT: DIAGRAM BESAR RATA-RATA UTBK
-                    # ============================================================
                     with st.container(border=True):
                         st.markdown(
                             f"""
@@ -959,7 +1215,6 @@ if menu == "📊 Dashboard & Grafik Nilai":
                                             muted_cols=['No.', 'Seri TO']
                                         )
 
-                    # Tabel Ringkasan Skala 50 (TANPA GARIS)
                     st.divider()
                     with st.container(border=True):
                         st.markdown("##### 📊 Tabel Ringkasan Ketercapaian Skala 50 (Rata-rata & Sub-tes)")
@@ -979,7 +1234,6 @@ if menu == "📊 Dashboard & Grafik Nilai":
                             right_cols=URUTAN_KATEGORI
                         )
 
-                    # Daftar Capaian Skor Siswa (TANPA GARIS)
                     st.divider()
                     st.subheader("📋 Daftar Capaian Skor Siswa (Rata-rata & per Sub-tes)")
 
@@ -1173,7 +1427,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
                 fig_tka = terapkan_gaya_plotly(fig_tka, height=440, is_pie=False)
                 st.plotly_chart(fig_tka, use_container_width=True)
 
-        # --- TAB 4: TABEL DATA LENGKAP (TANPA GARIS) ---
+        # --- TAB 4: TABEL DATA LENGKAP ---
         with tab_data:
             st.write("")
             with st.container(border=True):
@@ -1195,93 +1449,215 @@ if menu == "📊 Dashboard & Grafik Nilai":
                 )
 
 # ==========================================
-# 2. TAMBAH DATA (CREATE - ADMIN ONLY)
+# 2. TAMBAH DATA (SATUAN & IMPORT SPREADSHEET - ADMIN ONLY)
 # ==========================================
 elif menu == "➕ Tambah Data TO (Admin)":
-    st.title("➕ Input Nilai Try Out Baru")
+    st.title("➕ Input Nilai Try Out (Admin)")
 
-    with st.container(border=True):
-        with st.form("form_tambah_nilai"):
-            st.subheader("📌 Informasi Siswa & TO")
-            c1, c2, c3, c4 = st.columns(4)
-            with c1:
-                nis = st.text_input("NIS Siswa", placeholder="Contoh: SISWA-21")
-            with c2:
-                nama = st.text_input("Nama Siswa", placeholder="Contoh: Budi Santoso")
-            with c3:
-                kategori = st.selectbox("Kategori TO", ["Internal", "Eksternal"])
-            with c4:
-                nama_to = st.text_input("Nama/Seri TO", placeholder="Contoh: TO 4")
+    tab_import, tab_manual = st.tabs([
+        "📥 Import Excel / CSV / Google Sheets",
+        "✍️ Input Manual (Satuan)"
+    ])
 
-            tanggal = st.date_input("Tanggal Pelaksanaan", value=date.today())
+    # --- TAB A: IMPORT MASSAL DARI EXCEL / CSV / GOOGLE SHEETS ---
+    with tab_import:
+        st.write("")
+        with st.container(border=True):
+            st.subheader("1️⃣ Unduh Template Spreadsheet")
+            st.caption("Gunakan template berikut agar nama kolom otomatis dikenali sistem. Kolom `total_utbk` boleh diisi `0` untuk dihitung otomatis dari rata-rata 7 sub-tes UTBK.")
 
-            st.divider()
-            st.subheader("📚 Nilai TKA (Tes Kemampuan Akademik)")
+            df_tmpl = buat_template_df()
+            dl_col1, dl_col2, _ = st.columns([1, 1, 2])
 
-            st.markdown("##### 1. Mata Pelajaran Wajib TKA")
-            tw1, tw2, tw3 = st.columns(3)
-            with tw1:
-                tka_b_indo = st.number_input("B. Indonesia", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
-            with tw2:
-                tka_b_inggris = st.number_input("B. Inggris", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
-            with tw3:
-                tka_math = st.number_input("Matematika", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+            with dl_col1:
+                try:
+                    buffer_xlsx = io.BytesIO()
+                    with pd.ExcelWriter(buffer_xlsx, engine="openpyxl") as writer:
+                        df_tmpl.to_excel(writer, index=False, sheet_name="Template_Nilai_TO")
+                    st.download_button(
+                        label="📗 Download Template Excel (.xlsx)",
+                        data=buffer_xlsx.getvalue(),
+                        file_name="template_input_nilai_to.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        use_container_width=True
+                    )
+                except ImportError:
+                    st.warning("Instal `openpyxl` (`pip install openpyxl`) untuk unduh `.xlsx`.")
 
-            st.markdown("##### 2. Mata Pelajaran Pilihan TKA SMA")
-            tp1, tp2 = st.columns(2)
-            with tp1:
-                mapel1_nama = st.selectbox("Mapel Pilihan 1", DAFTAR_MAPEL_PILIHAN, index=0)
-                mapel1_nilai = st.number_input("Nilai Mapel Pilihan 1", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
-            with tp2:
-                mapel2_nama = st.selectbox("Mapel Pilihan 2", DAFTAR_MAPEL_PILIHAN, index=0)
-                mapel2_nilai = st.number_input("Nilai Mapel Pilihan 2", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
-
-            st.divider()
-            st.subheader("🎯 Nilai Sub-tes UTBK")
-            ut1, ut2, ut3, ut4 = st.columns(4)
-            with ut1:
-                utbk_pu = st.number_input("Penalaran Umum (PU)", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
-                utbk_lit_indo = st.number_input("Literasi B. Indonesia", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
-            with ut2:
-                utbk_pk = st.number_input("Pengetahuan Kuantitatif (PK)", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
-                utbk_lit_ing = st.number_input("Literasi B. Inggris", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
-            with ut3:
-                utbk_ppu = st.number_input("PPU", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
-                utbk_pm = st.number_input("Penalaran Matematika (PM)", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
-            with ut4:
-                utbk_pbm = st.number_input("PBM", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
-                manual_total_utbk = st.number_input(
-                    "Total / Rata-rata UTBK (Isi 0 untuk hitung otomatis)",
-                    min_value=0.0, max_value=1000.0, value=0.0, step=0.01
+            with dl_col2:
+                st.download_button(
+                    label="📄 Download Template CSV (.csv)",
+                    data=df_tmpl.to_csv(index=False).encode("utf-8"),
+                    file_name="template_input_nilai_to.csv",
+                    mime="text/csv",
+                    use_container_width=True
                 )
 
-            submitted = st.form_submit_button("Simpan Data Nilai", use_container_width=True)
-            if submitted:
-                if not nis.strip() or not nama.strip() or not nama_to.strip():
-                    st.error("Mohon lengkapi NIS, Nama Siswa, dan Nama TO!")
-                else:
-                    if manual_total_utbk == 0.0:
-                        final_total_utbk = round((utbk_pu + utbk_pk + utbk_ppu + utbk_pbm + utbk_lit_indo + utbk_lit_ing + utbk_pm) / 7.0, 2)
-                    else:
-                        final_total_utbk = manual_total_utbk
+        st.write("")
+        with st.container(border=True):
+            st.subheader("2️⃣ Pilih Sumber Data Spreadsheet")
+            sumber_import = st.radio(
+                "Sumber File",
+                ["📂 Upload File Excel (.xlsx / .xls) atau CSV", "🔗 Tautan Google Sheets (Publik / View Link)"],
+                horizontal=True
+            )
 
-                    with get_connection() as conn:
-                        cursor = conn.cursor()
-                        cursor.execute('''
-                            INSERT INTO nilai_to (
-                                nis, nama, kategori, nama_to, tanggal,
+            df_mentah_import = None
+
+            if sumber_import == "📂 Upload File Excel (.xlsx / .xls) atau CSV":
+                uploaded_file = st.file_uploader(
+                    "Pilih file nilai siswa",
+                    type=["xlsx", "xls", "csv"],
+                    help="Mendukung format Microsoft Excel (.xlsx, .xls) maupun CSV (.csv)."
+                )
+                if uploaded_file is not None:
+                    try:
+                        nama_file = uploaded_file.name.lower()
+                        if nama_file.endswith(".csv"):
+                            df_mentah_import = pd.read_csv(uploaded_file)
+                        else:
+                            excel_file = pd.ExcelFile(uploaded_file)
+                            sheet_terpilih = excel_file.sheet_names[0]
+                            if len(excel_file.sheet_names) > 1:
+                                sheet_terpilih = st.selectbox("Pilih Nama Sheet Excel", excel_file.sheet_names)
+                            df_mentah_import = pd.read_excel(excel_file, sheet_name=sheet_terpilih)
+                    except ImportError:
+                        st.error("Library `openpyxl` belum terpasang. Jalankan `pip install openpyxl` di terminal.")
+                    except Exception as e:
+                        st.error(f"Gagal membaca file: {e}")
+
+            else:
+                gsheet_url = st.text_input(
+                    "Tempel Tautan Google Sheets",
+                    placeholder="https://docs.google.com/spreadsheets/d/1ABCdEfGhIjKlMnOpQrStUvWxYz/edit#gid=0"
+                )
+                st.caption("Pastikan pengaturan berbagi Google Sheets diatur ke **Siapa saja yang memiliki link dapat melihat (Viewer)**.")
+                if gsheet_url.strip():
+                    export_csv_url = konversi_url_google_sheets(gsheet_url)
+                    if not export_csv_url:
+                        st.error("Format tautan Google Sheets tidak valid. Pastikan menyalin URL lengkap dari browser.")
+                    else:
+                        try:
+                            df_mentah_import = pd.read_csv(export_csv_url)
+                        except Exception as e:
+                            st.error(f"Tidak dapat mengakses Google Sheets. Periksa izin berbagi tautan. Detail: {e}")
+
+            # --- PRATINJAU & EKSEKUSI SIMPAN KE DATABASE ---
+            if df_mentah_import is not None:
+                df_siap, err_msg = proses_dataframe_import(df_mentah_import)
+                if err_msg:
+                    st.error(f"❌ {err_msg}")
+                else:
+                    st.success(f"✅ Berhasil memvalidasi **{len(df_siap)} baris data** siap disimpan.")
+                    st.markdown("##### 👀 Pratinjau Data Sebelum Disimpan")
+                    render_tabel_tanpa_garis(
+                        df_siap,
+                        height=340,
+                        accent_cols=["total_utbk"],
+                        muted_cols=["nis", "tanggal"]
+                    )
+
+                    st.write("")
+                    mode_simpan = st.radio(
+                        "Pengaturan Duplikasi Data",
+                        [
+                            "Perbarui jika NIS + Seri TO sudah ada (Upsert)",
+                            "Tambahkan semua baris sebagai record baru"
+                        ],
+                        horizontal=True
+                    )
+
+                    if st.button("💾 Simpan Semua Data ke Database", type="primary", use_container_width=True):
+                        jml_baru, jml_ubah = simpan_batch_nilai_to(df_siap, mode_simpan)
+                        st.success(
+                            f"🎉 Proses selesai! **{jml_baru} data baru** ditambahkan dan **{jml_ubah} data lama** diperbarui."
+                        )
+
+    # --- TAB B: INPUT MANUAL SATUAN ---
+    with tab_manual:
+        st.write("")
+        with st.container(border=True):
+            with st.form("form_tambah_nilai"):
+                st.subheader("📌 Informasi Siswa & TO")
+                c1, c2, c3, c4 = st.columns(4)
+                with c1:
+                    nis = st.text_input("NIS Siswa", placeholder="Contoh: SISWA-21")
+                with c2:
+                    nama = st.text_input("Nama Siswa", placeholder="Contoh: Budi Santoso")
+                with c3:
+                    kategori = st.selectbox("Kategori TO", ["Internal", "Eksternal"])
+                with c4:
+                    nama_to = st.text_input("Nama/Seri TO", placeholder="Contoh: TO 4")
+
+                tanggal = st.date_input("Tanggal Pelaksanaan", value=date.today())
+
+                st.divider()
+                st.subheader("📚 Nilai TKA (Tes Kemampuan Akademik)")
+
+                st.markdown("##### 1. Mata Pelajaran Wajib TKA")
+                tw1, tw2, tw3 = st.columns(3)
+                with tw1:
+                    tka_b_indo = st.number_input("B. Indonesia", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+                with tw2:
+                    tka_b_inggris = st.number_input("B. Inggris", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+                with tw3:
+                    tka_math = st.number_input("Matematika", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+
+                st.markdown("##### 2. Mata Pelajaran Pilihan TKA SMA")
+                tp1, tp2 = st.columns(2)
+                with tp1:
+                    mapel1_nama = st.selectbox("Mapel Pilihan 1", DAFTAR_MAPEL_PILIHAN, index=0)
+                    mapel1_nilai = st.number_input("Nilai Mapel Pilihan 1", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+                with tp2:
+                    mapel2_nama = st.selectbox("Mapel Pilihan 2", DAFTAR_MAPEL_PILIHAN, index=0)
+                    mapel2_nilai = st.number_input("Nilai Mapel Pilihan 2", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+
+                st.divider()
+                st.subheader("🎯 Nilai Sub-tes UTBK")
+                ut1, ut2, ut3, ut4 = st.columns(4)
+                with ut1:
+                    utbk_pu = st.number_input("Penalaran Umum (PU)", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+                    utbk_lit_indo = st.number_input("Literasi B. Indonesia", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+                with ut2:
+                    utbk_pk = st.number_input("Pengetahuan Kuantitatif (PK)", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+                    utbk_lit_ing = st.number_input("Literasi B. Inggris", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+                with ut3:
+                    utbk_ppu = st.number_input("PPU", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+                    utbk_pm = st.number_input("Penalaran Matematika (PM)", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+                with ut4:
+                    utbk_pbm = st.number_input("PBM", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+                    manual_total_utbk = st.number_input(
+                        "Total / Rata-rata UTBK (Isi 0 untuk hitung otomatis)",
+                        min_value=0.0, max_value=1000.0, value=0.0, step=0.01
+                    )
+
+                submitted = st.form_submit_button("Simpan Data Nilai", use_container_width=True)
+                if submitted:
+                    if not nis.strip() or not nama.strip() or not nama_to.strip():
+                        st.error("Mohon lengkapi NIS, Nama Siswa, dan Nama TO!")
+                    else:
+                        if manual_total_utbk == 0.0:
+                            final_total_utbk = round((utbk_pu + utbk_pk + utbk_ppu + utbk_pbm + utbk_lit_indo + utbk_lit_ing + utbk_pm) / 7.0, 2)
+                        else:
+                            final_total_utbk = manual_total_utbk
+
+                        with get_connection() as conn:
+                            cursor = conn.cursor()
+                            cursor.execute('''
+                                INSERT INTO nilai_to (
+                                    nis, nama, kategori, nama_to, tanggal,
+                                    tka_b_indo, tka_b_inggris, tka_math,
+                                    tka_mapel1_nama, tka_mapel1_nilai, tka_mapel2_nama, tka_mapel2_nilai,
+                                    utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            ''', (
+                                nis.strip(), nama.strip(), kategori, nama_to.strip(), str(tanggal),
                                 tka_b_indo, tka_b_inggris, tka_math,
-                                tka_mapel1_nama, tka_mapel1_nilai, tka_mapel2_nama, tka_mapel2_nilai,
-                                utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        ''', (
-                            nis.strip(), nama.strip(), kategori, nama_to.strip(), str(tanggal),
-                            tka_b_indo, tka_b_inggris, tka_math,
-                            mapel1_nama, mapel1_nilai, mapel2_nama, mapel2_nilai,
-                            utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, final_total_utbk
-                        ))
-                        conn.commit()
-                    st.success(f"✅ Data nilai TO '{nama_to}' untuk {nama} berhasil disimpan! (Skor UTBK: {final_total_utbk})")
+                                mapel1_nama, mapel1_nilai, mapel2_nama, mapel2_nilai,
+                                utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, final_total_utbk
+                            ))
+                            conn.commit()
+                        st.success(f"✅ Data nilai TO '{nama_to}' untuk {nama} berhasil disimpan! (Skor UTBK: {final_total_utbk})")
 
 # ==========================================
 # 3. EDIT & HAPUS DATA TO (UPDATE/DELETE - ADMIN ONLY)
