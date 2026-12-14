@@ -1,6 +1,7 @@
 import streamlit as st
 import sqlite3
 import pandas as pd
+import openpyxl
 import plotly.express as px
 import matplotlib
 matplotlib.use("Agg")
@@ -10,7 +11,9 @@ import hashlib
 import html
 import io
 import re
-from datetime import date
+import time
+import urllib.request
+from datetime import date, datetime
 
 # --- KONFIGURASI HALAMAN STREAMLIT ---
 st.set_page_config(
@@ -177,7 +180,7 @@ st.markdown("""
         font-weight: 600;
     }
 
-    /* Badge Sub-tes */
+    /* Badge Sub-tes & Status Sync */
     .subtest-badge {
         display: inline-block;
         background: #E0F2FE;
@@ -190,6 +193,26 @@ st.markdown("""
         padding: 2px 10px;
         border-radius: 999px;
         margin-bottom: 0.35rem;
+    }
+    .sync-pill-active {
+        display: inline-block;
+        background: #DCFCE7;
+        color: #166534;
+        border: 1px solid #86EFAC;
+        font-size: 0.78rem;
+        font-weight: 700;
+        padding: 3px 11px;
+        border-radius: 999px;
+    }
+    .sync-pill-off {
+        display: inline-block;
+        background: #F1F5F9;
+        color: #475569;
+        border: 1px solid #CBD5E1;
+        font-size: 0.78rem;
+        font-weight: 600;
+        padding: 3px 11px;
+        border-radius: 999px;
     }
 
     /* SEMUA TABEL TANPA GARIS (BORDERLESS & CLEAN) */
@@ -389,7 +412,6 @@ ALIAS_KOLOM_IMPORT = {
 
 # ==========================================
 # FUNGSI GENERATOR LAPORAN PDF EVALUASI UTBK
-# (MEMUAT SELURUH ISI DIAGRAM, SUB-TES & TABEL)
 # ==========================================
 def pdf_text(val) -> str:
     """Mensterilkan karakter Unicode agar kompatibel dengan font standar PDF (Latin-1)."""
@@ -737,9 +759,7 @@ def generate_laporan_utbk_pdf(
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.set_margins(12, 12, 12)
 
-    # HALAMAN 1: SOROTAN UTAMA DISTRIBUSI RATA-RATA SKOR UTBK & TABEL TOP 5
     pdf.add_page()
-
     pdf.set_fill_color(224, 242, 254)
     pdf.set_draw_color(186, 230, 253)
     pdf.rect(12, 12, 186, 23, style="DF")
@@ -862,7 +882,6 @@ def generate_laporan_utbk_pdf(
         pdf.set_font("Helvetica", "", 8.5)
         pdf.ln()
 
-    # HALAMAN 2 & 3: RINCIAN DIAGRAM & TABEL SOROTAN 7 SUB-TES UTBK (SKALA 50)
     subtest_items = list(utbk_labels.items())
     w_card = 90.0
     h_card = 96.0
@@ -930,7 +949,6 @@ def generate_laporan_utbk_pdf(
     pdf.set_text_color(30, 41, 59)
     pdf.multi_cell(w_card - 7, 4.6, pdf_text(narasi_sub))
 
-    # HALAMAN 4: TABEL RINGKASAN SKALA 50 & GRAFIK TREN PERKEMBANGAN UTBK
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 11.5)
     pdf.set_text_color(15, 23, 42)
@@ -1003,7 +1021,6 @@ def generate_laporan_utbk_pdf(
     pdf.set_text_color(30, 41, 59)
     pdf.multi_cell(186, 4.7, pdf_text(ket_tren), border=1, fill=True)
 
-    # HALAMAN 5+: DAFTAR CAPAIAN SKOR UTBK LENGKAP & PERINGKAT PER SUB-TES
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 11.5)
     pdf.set_text_color(15, 23, 42)
@@ -1055,7 +1072,6 @@ def generate_laporan_utbk_pdf(
         pdf.cell(col_w_lamp[11], 5.6, f"{r['total_utbk']:.2f}", fill=fill_row, align="R")
         pdf.ln()
 
-    # BAGIAN 7: REKAPITULASI PERINGKAT LENGKAP PER SUB-TES UTBK (7 TABEL)
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 11.5)
     pdf.set_text_color(15, 23, 42)
@@ -1160,7 +1176,7 @@ def generate_laporan_utbk_pdf(
     return bytes(pdf.output())
 
 # ==========================================
-# FUNGSI HELPER IMPORT & UPDATE EXCEL / CSV / GOOGLE SHEETS
+# FUNGSI PARSER MULTI-SHEET & SINKRONISASI GOOGLE SHEETS / DRIVE
 # ==========================================
 def buat_template_df() -> pd.DataFrame:
     """Membuat contoh DataFrame template siap unduh untuk Excel / CSV."""
@@ -1182,18 +1198,232 @@ def buat_template_df() -> pd.DataFrame:
         }
     ])
 
-def konversi_url_google_sheets(url: str) -> str | None:
-    """Mengubah tautan Google Sheets menjadi URL unduhan CSV langsung."""
-    match_id = re.search(r"/spreadsheets/d/([a-zA-Z0-9-_]+)", url.strip())
-    if not match_id:
+def konversi_url_google_xlsx(url: str) -> tuple[str | None, str | None]:
+    """
+    Mengubah tautan Google Sheets atau file Excel di Google Drive menjadi URL unduhan .xlsx penuh
+    agar seluruh tab/sheet terbaca otomatis.
+    """
+    u = url.strip()
+    m_gsheet = re.search(r"docs\.google\.com/spreadsheets/d/([a-zA-Z0-9-_]+)", u)
+    if m_gsheet:
+        sheet_id = m_gsheet.group(1)
+        return f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=xlsx", "gsheet"
+
+    m_gdrive = re.search(r"drive\.google\.com/(?:file/d/|open\?id=|uc\?id=)([a-zA-Z0-9-_]+)", u)
+    if m_gdrive:
+        file_id = m_gdrive.group(1)
+        return f"https://drive.google.com/uc?export=download&id={file_id}", "gdrive"
+
+    return None, None
+
+def unduh_bytes_dari_link(url: str) -> tuple[bytes | None, str | None]:
+    """Mengunduh bytes file .xlsx / .csv dari tautan Google Sheets atau Google Drive."""
+    export_url, jenis = konversi_url_google_xlsx(url)
+    if not export_url:
+        return None, (
+            "Format tautan tidak dikenali. Gunakan tautan **Google Sheets** "
+            "(`https://docs.google.com/spreadsheets/d/...`) atau **Google Drive** (`https://drive.google.com/file/d/...`)."
+        )
+
+    try:
+        req = urllib.request.Request(
+            export_url,
+            headers={"User-Agent": "Mozilla/5.0"}
+        )
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            raw_bytes = resp.read()
+
+        if raw_bytes[:15].lstrip().lower().startswith((b"<!doctype html", b"<html")):
+            return None, (
+                "Tautan tidak dapat diakses publik (Google mengembalikan halaman login HTML). "
+                "Pastikan pengaturan **Bagikan (Share)** diatur ke **Siapa saja yang memiliki link dapat melihat (Viewer)**."
+            )
+        return raw_bytes, None
+    except Exception as e:
+        return None, f"Gagal mengunduh data dari Google ({jenis}): {e}"
+
+def parse_workbook_per_siswa(
+    wb: openpyxl.Workbook,
+    existing_df: pd.DataFrame | None = None,
+    default_kategori: str = "Eksternal"
+) -> pd.DataFrame | None:
+    """
+    Membaca workbook berformat Multi-Sheet Per Siswa (1 Sheet = 1 Nama Siswa,
+    Baris = Subtes PPU/PK/LBI 1/PM/LBE/PU/PBM/LBI 2, Kolom = TO 1, TO 2, TO 3, TO 4, ...).
+    """
+    nama_to_nis = {}
+    nama_to_kat = {}
+    key_to_tgl = {}
+    to_norm_map = {
+        "to 3 (reguler)": "TO 3 (REGULER)"
+    }
+    max_siswa_num = 0
+
+    if existing_df is not None and not existing_df.empty:
+        for _, r in existing_df.iterrows():
+            nm_low = str(r["nama"]).strip().lower()
+            nis_str = str(r["nis"]).strip()
+            nama_to_nis[nm_low] = nis_str
+            nama_to_kat[nm_low] = str(r["kategori"]).strip()
+            m_nis = re.search(r"(\d+)$", nis_str)
+            if m_nis:
+                max_siswa_num = max(max_siswa_num, int(m_nis.group(1)))
+            to_str = str(r["nama_to"]).strip()
+            to_norm_map[to_str.lower()] = to_str
+            key_to_tgl[(nm_low, to_str.lower())] = str(r["tanggal"]).strip()
+
+    default_to_dates = {
+        "to 1": "2026-09-01",
+        "to 2": "2026-10-01",
+        "to 3 (reguler)": "2026-11-01",
+        "to 3": "2026-11-01",
+        "to 4": "2026-12-01",
+    }
+
+    records = []
+    matched_sheet_count = 0
+
+    for sheet_name in wb.sheetnames:
+        ws = wb[sheet_name]
+        if ws.max_row < 2 or ws.max_column < 2:
+            continue
+
+        first_cell = str(ws.cell(1, 1).value or "").strip().lower()
+        col_a_texts = [str(ws.cell(r, 1).value or "").strip().lower() for r in range(1, min(ws.max_row + 1, 15))]
+        is_student_sheet = (
+            "subtes" in first_cell
+            or "komponen" in first_cell
+            or any("(ppu)" in t or "(pk)" in t or "(pu)" in t or "(pbm)" in t for t in col_a_texts)
+        )
+        if not is_student_sheet:
+            continue
+
+        matched_sheet_count += 1
+        nama_siswa = sheet_name.strip()
+        nm_low = nama_siswa.lower()
+
+        if nm_low in nama_to_nis:
+            nis_val = nama_to_nis[nm_low]
+            kat_val = nama_to_kat.get(nm_low, default_kategori)
+        else:
+            max_siswa_num += 1
+            nis_val = f"SISWA-{max_siswa_num:02d}"
+            nama_to_nis[nm_low] = nis_val
+            kat_val = default_kategori
+
+        to_cols = []
+        seen_to_low = set()
+        for c in range(2, ws.max_column + 1):
+            raw_h = ws.cell(1, c).value
+            if raw_h is None or str(raw_h).strip() == "":
+                continue
+            h_clean = re.sub(r"\s+", " ", str(raw_h).strip())
+            # Jika header kolom TO tertulis duplikat (mis. "TO 2" muncul 2x), sesuaikan otomatis ke nomor urut TO
+            if h_clean.lower() in seen_to_low:
+                h_clean = f"TO {c - 1}"
+            seen_to_low.add(h_clean.lower())
+            canonical_to = to_norm_map.get(h_clean.lower(), h_clean)
+            to_cols.append((c, canonical_to))
+
+        for c_idx, nama_to_val in to_cols:
+            scores = {
+                "utbk_pu": None,
+                "utbk_pk": None,
+                "utbk_ppu": None,
+                "utbk_pbm": None,
+                "lbi_1": None,
+                "lbi_2": None,
+                "lbi_single": None,
+                "utbk_lit_ing": None,
+                "utbk_pm": None,
+            }
+
+            for r_idx in range(2, ws.max_row + 1):
+                lbl = str(ws.cell(r_idx, 1).value or "").strip().lower()
+                if not lbl or "total" in lbl or "rata" in lbl or "komposit" in lbl or "pembobotan" in lbl:
+                    continue
+
+                raw_val = ws.cell(r_idx, c_idx).value
+                if raw_val is None or str(raw_val).strip() == "":
+                    continue
+                try:
+                    num_val = float(str(raw_val).replace(",", "."))
+                except ValueError:
+                    continue
+
+                if "(ppu)" in lbl or "pemahaman umum" in lbl:
+                    scores["utbk_ppu"] = num_val
+                elif "(pk)" in lbl or "kuantitatif" in lbl:
+                    scores["utbk_pk"] = num_val
+                elif "(pu)" in lbl or "penalaran umum" in lbl:
+                    scores["utbk_pu"] = num_val
+                elif "(pbm)" in lbl or "bacaan" in lbl:
+                    scores["utbk_pbm"] = num_val
+                elif "(pm)" in lbl or "penalaran matematika" in lbl:
+                    scores["utbk_pm"] = num_val
+                elif "(lbe)" in lbl or "inggris" in lbl:
+                    scores["utbk_lit_ing"] = num_val
+                elif "(lbi 1)" in lbl or "indonesia 1" in lbl:
+                    scores["lbi_1"] = num_val
+                elif "(lbi 2)" in lbl or "indonesia 2" in lbl:
+                    scores["lbi_2"] = num_val
+                elif "indonesia" in lbl or "(lbi)" in lbl:
+                    scores["lbi_single"] = num_val
+
+            sub_vals_raw = [
+                scores["utbk_pu"], scores["utbk_pk"], scores["utbk_ppu"], scores["utbk_pbm"],
+                scores["lbi_1"], scores["lbi_2"], scores["lbi_single"],
+                scores["utbk_lit_ing"], scores["utbk_pm"]
+            ]
+            if all(v is None for v in sub_vals_raw):
+                continue
+
+            if scores["lbi_1"] is not None and scores["lbi_2"] is not None:
+                lit_indo = round((scores["lbi_1"] + scores["lbi_2"]) / 2.0, 2)
+            elif scores["lbi_1"] is not None:
+                lit_indo = scores["lbi_1"]
+            elif scores["lbi_2"] is not None:
+                lit_indo = scores["lbi_2"]
+            elif scores["lbi_single"] is not None:
+                lit_indo = scores["lbi_single"]
+            else:
+                lit_indo = 0.0
+
+            pu = scores["utbk_pu"] or 0.0
+            pk = scores["utbk_pk"] or 0.0
+            ppu = scores["utbk_ppu"] or 0.0
+            pbm = scores["utbk_pbm"] or 0.0
+            lit_ing = scores["utbk_lit_ing"] or 0.0
+            pm = scores["utbk_pm"] or 0.0
+            tot_utbk = round((pu + pk + ppu + pbm + lit_indo + lit_ing + pm) / 7.0, 2)
+
+            tgl_val = key_to_tgl.get(
+                (nm_low, nama_to_val.lower()),
+                default_to_dates.get(nama_to_val.lower(), str(date.today()))
+            )
+
+            records.append({
+                "nis": nis_val,
+                "nama": nama_siswa,
+                "kategori": kat_val,
+                "nama_to": nama_to_val,
+                "tanggal": tgl_val,
+                "utbk_pu": pu,
+                "utbk_pk": pk,
+                "utbk_ppu": ppu,
+                "utbk_pbm": pbm,
+                "utbk_lit_indo": lit_indo,
+                "utbk_lit_ing": lit_ing,
+                "utbk_pm": pm,
+                "total_utbk": tot_utbk
+            })
+
+    if matched_sheet_count == 0 or not records:
         return None
-    sheet_id = match_id.group(1)
-    match_gid = re.search(r"[#&?]gid=(\d+)", url.strip())
-    gid = match_gid.group(1) if match_gid else "0"
-    return f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=csv&gid={gid}"
+    return pd.DataFrame(records)
 
 def proses_dataframe_import(df_mentah: pd.DataFrame, pertahankan_id: bool = False) -> tuple[pd.DataFrame | None, str | None]:
-    """Menormalisasi header kolom, tipe data, dan menghitung rata-rata UTBK otomatis."""
+    """Menormalisasi header kolom format tabel datar, tipe data, dan menghitung rata-rata UTBK otomatis."""
     if df_mentah is None or df_mentah.empty:
         return None, "File atau sheet yang dimuat kosong."
 
@@ -1208,7 +1438,10 @@ def proses_dataframe_import(df_mentah: pd.DataFrame, pertahankan_id: bool = Fals
     kolom_wajib = ["nis", "nama", "nama_to"]
     kurang = [k for k in kolom_wajib if k not in df_clean.columns]
     if kurang:
-        return None, f"Kolom wajib berikut tidak ditemukan: {', '.join(kurang)}. Gunakan template agar struktur sesuai."
+        return None, (
+            f"Format sheet tidak dikenali. Kolom wajib `{', '.join(kurang)}` tidak ditemukan "
+            "dan struktur multi-sheet per siswa (`Subtes / Komponen` di kolom A) juga tidak terdeteksi."
+        )
 
     has_id = pertahankan_id and ("id" in df_clean.columns)
     if has_id:
@@ -1266,8 +1499,47 @@ def proses_dataframe_import(df_mentah: pd.DataFrame, pertahankan_id: bool = Fals
 
     return df_clean.reset_index(drop=True), None
 
+def parse_bytes_spreadsheet(
+    raw_bytes: bytes,
+    filename: str = "workbook.xlsx",
+    existing_df: pd.DataFrame | None = None,
+    pertahankan_id: bool = False,
+    sheet_pilihan: str | None = None
+) -> tuple[pd.DataFrame | None, str | None, str]:
+    """
+    Membaca file bytes (.xlsx / .xls / .csv) dan otomatis mendeteksi apakah menggunakan:
+    - Format Multi-Sheet Per Siswa (1 Sheet = 1 Siswa, baris = Sub-tes, kolom = Seri TO), ATAU
+    - Format Tabel Datar (1 Sheet berisi kolom nis, nama, nama_to, nilai sub-tes).
+    Mengembalikan: (df_siap, error_msg, tipe_format)
+    """
+    fname_low = filename.lower()
+    if fname_low.endswith(".csv"):
+        try:
+            df_csv = pd.read_csv(io.BytesIO(raw_bytes))
+            df_siap, err = proses_dataframe_import(df_csv, pertahankan_id=pertahankan_id)
+            return df_siap, err, "Tabel Datar (CSV)"
+        except Exception as e:
+            return None, f"Gagal membaca CSV: {e}", "CSV"
+
+    try:
+        wb = openpyxl.load_workbook(io.BytesIO(raw_bytes), data_only=True)
+        df_per_siswa = parse_workbook_per_siswa(wb, existing_df=existing_df)
+        if df_per_siswa is not None and not df_per_siswa.empty:
+            return df_per_siswa, None, f"Multi-Sheet Per Siswa ({len(wb.sheetnames)} Sheet)"
+    except Exception:
+        pass
+
+    try:
+        xl = pd.ExcelFile(io.BytesIO(raw_bytes))
+        target_sheet = sheet_pilihan if (sheet_pilihan and sheet_pilihan in xl.sheet_names) else xl.sheet_names[0]
+        df_flat = pd.read_excel(xl, sheet_name=target_sheet)
+        df_siap, err = proses_dataframe_import(df_flat, pertahankan_id=pertahankan_id)
+        return df_siap, err, f"Tabel Datar (Sheet: {target_sheet})"
+    except Exception as e:
+        return None, f"Gagal membaca file Excel: {e}", "Excel"
+
 def simpan_batch_nilai_to(df_siap: pd.DataFrame, mode_simpan: str) -> tuple[int, int]:
-    """Menyimpan banyak baris nilai TO sekaligus ke SQLite."""
+    """Menyimpan banyak baris nilai TO sekaligus ke SQLite dengan pencocokan cerdas."""
     jml_insert = 0
     jml_update = 0
 
@@ -1276,24 +1548,42 @@ def simpan_batch_nilai_to(df_siap: pd.DataFrame, mode_simpan: str) -> tuple[int,
         for _, r in df_siap.iterrows():
             if mode_simpan == "Perbarui jika NIS + Seri TO sudah ada (Upsert)":
                 cursor.execute(
-                    "SELECT id FROM nilai_to WHERE LOWER(nis)=? AND LOWER(nama_to)=?",
-                    (r["nis"].lower(), r["nama_to"].lower())
+                    """
+                    SELECT id, utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk, nama, kategori, tanggal
+                    FROM nilai_to
+                    WHERE (LOWER(nis)=? OR LOWER(nama)=?) AND LOWER(nama_to)=?
+                    """,
+                    (r["nis"].lower(), r["nama"].lower(), r["nama_to"].lower())
                 )
                 existing = cursor.fetchone()
                 if existing:
-                    cursor.execute('''
-                        UPDATE nilai_to SET
-                            nama=?, kategori=?, tanggal=?,
-                            utbk_pu=?, utbk_pk=?, utbk_ppu=?, utbk_pbm=?,
-                            utbk_lit_indo=?, utbk_lit_ing=?, utbk_pm=?, total_utbk=?
-                        WHERE id=?
-                    ''', (
-                        r["nama"], r["kategori"], r["tanggal"],
-                        float(r["utbk_pu"]), float(r["utbk_pk"]), float(r["utbk_ppu"]), float(r["utbk_pbm"]),
-                        float(r["utbk_lit_indo"]), float(r["utbk_lit_ing"]), float(r["utbk_pm"]), float(r["total_utbk"]),
-                        existing[0]
-                    ))
-                    jml_update += 1
+                    is_changed = (
+                        existing[9] != r["nama"]
+                        or existing[10] != r["kategori"]
+                        or existing[11] != r["tanggal"]
+                        or round(float(existing[1]), 2) != round(float(r["utbk_pu"]), 2)
+                        or round(float(existing[2]), 2) != round(float(r["utbk_pk"]), 2)
+                        or round(float(existing[3]), 2) != round(float(r["utbk_ppu"]), 2)
+                        or round(float(existing[4]), 2) != round(float(r["utbk_pbm"]), 2)
+                        or round(float(existing[5]), 2) != round(float(r["utbk_lit_indo"]), 2)
+                        or round(float(existing[6]), 2) != round(float(r["utbk_lit_ing"]), 2)
+                        or round(float(existing[7]), 2) != round(float(r["utbk_pm"]), 2)
+                        or round(float(existing[8]), 2) != round(float(r["total_utbk"]), 2)
+                    )
+                    if is_changed:
+                        cursor.execute('''
+                            UPDATE nilai_to SET
+                                nis=?, nama=?, kategori=?, tanggal=?,
+                                utbk_pu=?, utbk_pk=?, utbk_ppu=?, utbk_pbm=?,
+                                utbk_lit_indo=?, utbk_lit_ing=?, utbk_pm=?, total_utbk=?
+                            WHERE id=?
+                        ''', (
+                            r["nis"], r["nama"], r["kategori"], r["tanggal"],
+                            float(r["utbk_pu"]), float(r["utbk_pk"]), float(r["utbk_ppu"]), float(r["utbk_pbm"]),
+                            float(r["utbk_lit_indo"]), float(r["utbk_lit_ing"]), float(r["utbk_pm"]), float(r["total_utbk"]),
+                            existing[0]
+                        ))
+                        jml_update += 1
                     continue
 
             cursor.execute('''
@@ -1322,7 +1612,8 @@ def analisis_perubahan_spreadsheet(
     """
     has_id_col = "id" in df_siap.columns
     by_id = {int(row["id"]): row for _, row in df_db.iterrows()}
-    by_key = {(str(row["nis"]).strip().lower(), str(row["nama_to"]).strip().lower()): row for _, row in df_db.iterrows()}
+    by_nis_to = {(str(row["nis"]).strip().lower(), str(row["nama_to"]).strip().lower()): row for _, row in df_db.iterrows()}
+    by_nama_to = {(str(row["nama"]).strip().lower(), str(row["nama_to"]).strip().lower()): row for _, row in df_db.iterrows()}
 
     label_kolom_ringkas = {
         "nis": "NIS",
@@ -1349,9 +1640,12 @@ def analisis_perubahan_spreadsheet(
         if has_id_col and int(r["id"]) > 0 and int(r["id"]) in by_id:
             existing_row = by_id[int(r["id"])]
         else:
-            k_pair = (str(r["nis"]).strip().lower(), str(r["nama_to"]).strip().lower())
-            if k_pair in by_key:
-                existing_row = by_key[k_pair]
+            k_nis = (str(r["nis"]).strip().lower(), str(r["nama_to"]).strip().lower())
+            k_nama = (str(r["nama"]).strip().lower(), str(r["nama_to"]).strip().lower())
+            if k_nis in by_nis_to:
+                existing_row = by_nis_to[k_nis]
+            elif k_nama in by_nama_to:
+                existing_row = by_nama_to[k_nama]
 
         if existing_row is not None:
             perubahan_list = []
@@ -1441,10 +1735,94 @@ def analisis_perubahan_spreadsheet(
                 "Nama Siswa": str(r["nama"]).strip(),
                 "Seri TO": str(r["nama_to"]).strip(),
                 "Rata2 UTBK": final_tot,
-                "Detail Perubahan": "Record baru (opsional ditambahkan)"
+                "Detail Perubahan": "Record baru akan ditambahkan"
             })
 
     return pd.DataFrame(preview_rows), update_tuples, insert_tuples
+
+# ==========================================
+# HELPER PENGATURAN SINKRONISASI OTOMATIS (PERSISTEN DI SQLITE)
+# ==========================================
+def get_setting(key: str, default: str = "") -> str:
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT value FROM app_settings WHERE key=?", (key,))
+        row = cursor.fetchone()
+    return row[0] if row else default
+
+def set_setting(key: str, value: str):
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (key, value)
+        )
+        conn.commit()
+
+def jalankan_sinkronisasi_link(force: bool = False) -> dict:
+    """
+    Menarik data dari tautan Google Sheets / Drive yang tersimpan dan melakukan Upsert otomatis
+    ke database setiap kali ada perubahan data.
+    """
+    sync_url = get_setting("gsheet_sync_url", "").strip()
+    sync_enabled = get_setting("gsheet_sync_enabled", "0") == "1"
+
+    if not sync_url or (not sync_enabled and not force):
+        return {"ran": False, "ok": False, "msg": "Sinkronisasi tidak aktif."}
+
+    cooldown_sec = int(get_setting("gsheet_sync_cooldown", "20") or "20")
+    now_ts = time.time()
+    last_check_ts = st.session_state.get("last_sync_check_ts", 0.0)
+
+    if not force and (now_ts - last_check_ts) < cooldown_sec:
+        return {"ran": False, "ok": True, "msg": "Menunggu interval cek berikutnya."}
+
+    st.session_state["last_sync_check_ts"] = now_ts
+
+    raw_bytes, err_dl = unduh_bytes_dari_link(sync_url)
+    if err_dl:
+        set_setting("gsheet_last_status", f"Gagal: {err_dl}")
+        return {"ran": True, "ok": False, "msg": err_dl}
+
+    with get_connection() as conn:
+        df_db_now = pd.read_sql_query("SELECT * FROM nilai_to", conn)
+
+    df_siap, err_parse, fmt_detected = parse_bytes_spreadsheet(
+        raw_bytes=raw_bytes,
+        filename="google_sync.xlsx",
+        existing_df=df_db_now,
+        pertahankan_id=False
+    )
+    if err_parse or df_siap is None:
+        msg_e = err_parse or "Gagal memproses data dari tautan."
+        set_setting("gsheet_last_status", f"Gagal: {msg_e}")
+        return {"ran": True, "ok": False, "msg": msg_e}
+
+    # Hitung hash isi DataFrame hasil parsing agar perubahan sekecil apa pun langsung terdeteksi
+    payload_hash = hashlib.sha256(df_siap.to_csv(index=False).encode("utf-8")).hexdigest()
+    prev_hash = get_setting("gsheet_last_hash", "")
+
+    waktu_str = datetime.now().strftime("%d-%m-%Y %H:%M:%S")
+    if not force and payload_hash == prev_hash:
+        set_setting("gsheet_last_sync_time", waktu_str)
+        set_setting("gsheet_last_status", f"Tersinkron ({fmt_detected}) — Data sudah mutakhir")
+        return {"ran": True, "ok": True, "inserted": 0, "updated": 0, "msg": "Data sudah mutakhir."}
+
+    jml_baru, jml_ubah = simpan_batch_nilai_to(df_siap, "Perbarui jika NIS + Seri TO sudah ada (Upsert)")
+    set_setting("gsheet_last_hash", payload_hash)
+    set_setting("gsheet_last_sync_time", waktu_str)
+    set_setting(
+        "gsheet_last_status",
+        f"Berhasil ({fmt_detected}): +{jml_baru} data baru, {jml_ubah} data diperbarui"
+    )
+    return {
+        "ran": True,
+        "ok": True,
+        "inserted": jml_baru,
+        "updated": jml_ubah,
+        "format": fmt_detected,
+        "msg": f"Sinkronisasi selesai: +{jml_baru} data baru, {jml_ubah} data diperbarui."
+    }
 
 # ==========================================
 # HELPER VISUALISASI PLOTLY & TABEL
@@ -1701,6 +2079,13 @@ def init_db():
         ''')
 
         cursor.execute('''
+            CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT
+            )
+        ''')
+
+        cursor.execute('''
             CREATE TABLE IF NOT EXISTS nilai_to (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 nis TEXT NOT NULL,
@@ -1734,6 +2119,9 @@ def init_db():
         conn.commit()
 
 init_db()
+
+# --- JALANKAN AUTO-SYNC OTOMATIS JIKA TAUTAN GOOGLE SHEETS / DRIVE TERHUBUNG ---
+sync_result = jalankan_sinkronisasi_link(force=False)
 
 # --- MANAJEMEN SESI (DEFAULT: MODE PELIHAT TANPA LOGIN) ---
 if "logged_in" not in st.session_state:
@@ -1807,6 +2195,31 @@ if menu == "📊 Dashboard & Grafik Nilai":
             <p class="dashboard-subtitle">Visualisasi distribusi capaian skor skala 50, tren perkembangan 7 sub-tes UTBK, serta unduh laporan PDF.</p>
         </div>
     """, unsafe_allow_html=True)
+
+    # --- BANNER STATUS SINKRONISASI GOOGLE SHEETS ---
+    saved_sync_url = get_setting("gsheet_sync_url", "")
+    is_sync_active = get_setting("gsheet_sync_enabled", "0") == "1" and bool(saved_sync_url)
+
+    if is_sync_active:
+        with st.container(border=True):
+            sc1, sc2 = st.columns([3.2, 1.0])
+            with sc1:
+                last_t = get_setting("gsheet_last_sync_time", "-")
+                last_s = get_setting("gsheet_last_status", "Aktif")
+                st.markdown(
+                    f"<span class='sync-pill-active'>🟢 Auto-Sync Google Sheets Aktif</span> &nbsp; "
+                    f"<span style='font-size:0.84rem; color:#475569;'>Terakhir cek: <b>{html.escape(last_t)}</b> &bull; {html.escape(last_s)}</span>",
+                    unsafe_allow_html=True
+                )
+            with sc2:
+                if st.button("🔄 Sinkronkan Sekarang", use_container_width=True, key="dash_manual_sync"):
+                    with st.spinner("Mengambil perubahan terbaru dari Google Sheets..."):
+                        res_now = jalankan_sinkronisasi_link(force=True)
+                    if res_now.get("ok"):
+                        st.toast(res_now.get("msg", "Sinkronisasi selesai!"), icon="✅")
+                        st.rerun()
+                    else:
+                        st.error(res_now.get("msg", "Gagal sinkronisasi."))
 
     with get_connection() as conn:
         df = pd.read_sql_query("""
@@ -2295,107 +2708,147 @@ if menu == "📊 Dashboard & Grafik Nilai":
                 )
 
 # ==========================================
-# 2. TAMBAH DATA (SATUAN & IMPORT SPREADSHEET - ADMIN ONLY)
+# 2. TAMBAH DATA & SINKRONISASI GOOGLE SHEETS (ADMIN ONLY)
 # ==========================================
 elif menu == "➕ Tambah Data TO (Admin)":
-    st.title("➕ Input Nilai Try Out UTBK (Admin)")
+    st.title("➕ Input & Sinkronisasi Nilai Try Out UTBK (Admin)")
 
-    tab_import, tab_manual = st.tabs([
-        "📥 Import Excel / CSV / Google Sheets",
+    with get_connection() as conn:
+        df_db_existing = pd.read_sql_query("SELECT * FROM nilai_to", conn)
+
+    tab_autosync, tab_import, tab_manual = st.tabs([
+        "🔄 Sinkronisasi Otomatis Google Sheets / Drive",
+        "📥 Import Sekali Jalan (Excel / CSV / Link)",
         "✍️ Input Manual (Satuan)"
     ])
 
+    # ==========================================
+    # TAB 1: PENGATURAN AUTO-SYNC LINK GOOGLE SHEETS / DRIVE
+    # ==========================================
+    with tab_autosync:
+        st.write("")
+        with st.container(border=True):
+            st.subheader("🔗 Hubungkan Tautan Google Sheets / Excel Google Drive (Auto-Sync)")
+            st.caption(
+                "Mendukung langsung format **Multi-Sheet Per Siswa** (1 tab = 1 siswa, baris = sub-tes `PPU`, `PK`, `LBI 1`, `PM`, `LBE`, `PU`, `PBM`, `LBI 2`, kolom = `TO 1`, `TO 2`, `TO 3`, `TO 4`, dst.) "
+                "maupun format **Tabel Datar**. Setelah diaktifkan, setiap kali Anda mengubah angka atau menambah seri TO baru di Google Sheets, dashboard akan otomatis mengikuti."
+            )
+
+            cur_url = get_setting("gsheet_sync_url", "")
+            cur_enabled = get_setting("gsheet_sync_enabled", "0") == "1"
+            cur_cooldown = int(get_setting("gsheet_sync_cooldown", "20") or "20")
+
+            input_sync_url = st.text_input(
+                "Tautan Google Sheets atau File Excel (.xlsx) di Google Drive",
+                value=cur_url,
+                placeholder="https://docs.google.com/spreadsheets/d/1ABCdEfGhIjKlMnOpQrStUvWxYz/edit?usp=sharing"
+            )
+
+            sc_opt1, sc_opt2 = st.columns(2)
+            with sc_opt1:
+                enable_auto = st.checkbox(
+                    "Aktifkan Sinkronisasi Otomatis saat Dashboard dibuka / di-refresh",
+                    value=cur_enabled or True
+                )
+            with sc_opt2:
+                cooldown_choice = st.selectbox(
+                    "Interval Pengecekan Otomatis",
+                    options=[10, 20, 60, 300],
+                    index=[10, 20, 60, 300].index(cur_cooldown) if cur_cooldown in [10, 20, 60, 300] else 1,
+                    format_func=lambda s: f"Setiap {s} detik saat halaman dibuka/refresh" if s < 60 else f"Setiap {s // 60} menit saat halaman dibuka/refresh"
+                )
+
+            btn_s1, btn_s2, btn_s3 = st.columns([1.6, 1.3, 1.1])
+            with btn_s1:
+                if st.button("💾 Simpan Tautan & Sinkronkan Sekarang", type="primary", use_container_width=True):
+                    if not input_sync_url.strip():
+                        st.error("Tempel tautan Google Sheets atau Google Drive terlebih dahulu.")
+                    else:
+                        set_setting("gsheet_sync_url", input_sync_url.strip())
+                        set_setting("gsheet_sync_enabled", "1" if enable_auto else "0")
+                        set_setting("gsheet_sync_cooldown", str(cooldown_choice))
+                        with st.spinner("Membaca seluruh sheet dan menyinkronkan data..."):
+                            res_sync = jalankan_sinkronisasi_link(force=True)
+                        if res_sync.get("ok"):
+                            st.success(f"✅ {res_sync.get('msg')} (Format terdeteksi: **{res_sync.get('format', '-')}**)")
+                        else:
+                            st.error(f"❌ {res_sync.get('msg')}")
+
+            with btn_s2:
+                if st.button("🔄 Cek Perubahan Sekarang", disabled=not bool(cur_url), use_container_width=True):
+                    with st.spinner("Mengecek perubahan terbaru..."):
+                        res_sync = jalankan_sinkronisasi_link(force=True)
+                    if res_sync.get("ok"):
+                        st.success(f"✅ {res_sync.get('msg')}")
+                    else:
+                        st.error(f"❌ {res_sync.get('msg')}")
+
+            with btn_s3:
+                if st.button("🔌 Putuskan Tautan", disabled=not bool(cur_url), use_container_width=True):
+                    set_setting("gsheet_sync_url", "")
+                    set_setting("gsheet_sync_enabled", "0")
+                    set_setting("gsheet_last_hash", "")
+                    set_setting("gsheet_last_status", "Tautan diputuskan")
+                    st.info("Tautan sinkronisasi telah diputuskan.")
+                    st.rerun()
+
+            if cur_url:
+                st.divider()
+                st.markdown(
+                    f"**Status Terakhir:** {get_setting('gsheet_last_status', '-')}  \n"
+                    f"**Waktu Sinkronisasi Terakhir:** `{get_setting('gsheet_last_sync_time', '-')}`"
+                )
+
+    # ==========================================
+    # TAB 2: IMPORT SEKALI JALAN (EXCEL / CSV / LINK)
+    # ==========================================
     with tab_import:
         st.write("")
         with st.container(border=True):
-            st.subheader("1️⃣ Unduh Template Spreadsheet")
-            st.caption("Gunakan template berikut agar nama kolom otomatis dikenali sistem. Kolom `total_utbk` boleh diisi `0` untuk dihitung otomatis dari rata-rata 7 sub-tes UTBK.")
-
-            df_tmpl = buat_template_df()
-            dl_col1, dl_col2, _ = st.columns([1, 1, 2])
-
-            with dl_col1:
-                try:
-                    buffer_xlsx = io.BytesIO()
-                    with pd.ExcelWriter(buffer_xlsx, engine="openpyxl") as writer:
-                        df_tmpl.to_excel(writer, index=False, sheet_name="Template_Nilai_UTBK")
-                    st.download_button(
-                        label="📗 Download Template Excel (.xlsx)",
-                        data=buffer_xlsx.getvalue(),
-                        file_name="template_input_nilai_utbk.xlsx",
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        use_container_width=True
-                    )
-                except ImportError:
-                    st.warning("Instal `openpyxl` (`pip install openpyxl`) untuk unduh `.xlsx`.")
-
-            with dl_col2:
-                st.download_button(
-                    label="📄 Download Template CSV (.csv)",
-                    data=df_tmpl.to_csv(index=False).encode("utf-8"),
-                    file_name="template_input_nilai_utbk.csv",
-                    mime="text/csv",
-                    use_container_width=True
-                )
-
-        st.write("")
-        with st.container(border=True):
-            st.subheader("2️⃣ Pilih Sumber Data Spreadsheet")
+            st.subheader("1️⃣ Pilih Sumber Data Spreadsheet")
+            st.caption("Mendukung file Excel format **Multi-Sheet Per Siswa** (seperti `Rekap Nilai Try Out (TO) Siswa.xlsx`) maupun format **Tabel Datar**.")
             sumber_import = st.radio(
                 "Sumber File",
-                ["📂 Upload File Excel (.xlsx / .xls) atau CSV", "🔗 Tautan Google Sheets (Publik / View Link)"],
+                ["📂 Upload File Excel (.xlsx / .xls) atau CSV", "🔗 Tautan Google Sheets / Google Drive"],
                 horizontal=True,
                 key="add_import_source"
             )
 
-            df_mentah_import = None
+            raw_bytes_import = None
+            nama_file_import = "upload.xlsx"
 
             if sumber_import == "📂 Upload File Excel (.xlsx / .xls) atau CSV":
                 uploaded_file = st.file_uploader(
                     "Pilih file nilai siswa",
                     type=["xlsx", "xls", "csv"],
-                    help="Mendukung format Microsoft Excel (.xlsx, .xls) maupun CSV (.csv).",
                     key="add_file_uploader"
                 )
                 if uploaded_file is not None:
-                    try:
-                        nama_file = uploaded_file.name.lower()
-                        if nama_file.endswith(".csv"):
-                            df_mentah_import = pd.read_csv(uploaded_file)
-                        else:
-                            excel_file = pd.ExcelFile(uploaded_file)
-                            sheet_terpilih = excel_file.sheet_names[0]
-                            if len(excel_file.sheet_names) > 1:
-                                sheet_terpilih = st.selectbox("Pilih Nama Sheet Excel", excel_file.sheet_names, key="add_sheet_sel")
-                            df_mentah_import = pd.read_excel(excel_file, sheet_name=sheet_terpilih)
-                    except ImportError:
-                        st.error("Library `openpyxl` belum terpasang. Jalankan `pip install openpyxl` di terminal.")
-                    except Exception as e:
-                        st.error(f"Gagal membaca file: {e}")
-
+                    raw_bytes_import = uploaded_file.getvalue()
+                    nama_file_import = uploaded_file.name
             else:
                 gsheet_url = st.text_input(
-                    "Tempel Tautan Google Sheets",
-                    placeholder="https://docs.google.com/spreadsheets/d/1ABCdEfGhIjKlMnOpQrStUvWxYz/edit#gid=0",
+                    "Tempel Tautan Google Sheets / Drive",
+                    placeholder="https://docs.google.com/spreadsheets/d/1ABCdEfGhIjKlMnOpQrStUvWxYz/edit",
                     key="add_gsheet_url"
                 )
-                st.caption("Pastikan pengaturan berbagi Google Sheets diatur ke **Siapa saja yang memiliki link dapat melihat (Viewer)**.")
                 if gsheet_url.strip():
-                    export_csv_url = konversi_url_google_sheets(gsheet_url)
-                    if not export_csv_url:
-                        st.error("Format tautan Google Sheets tidak valid. Pastikan menyalin URL lengkap dari browser.")
-                    else:
-                        try:
-                            df_mentah_import = pd.read_csv(export_csv_url)
-                        except Exception as e:
-                            st.error(f"Tidak dapat mengakses Google Sheets. Periksa izin berbagi tautan. Detail: {e}")
+                    with st.spinner("Mengunduh workbook dari Google..."):
+                        raw_bytes_import, err_dl = unduh_bytes_dari_link(gsheet_url)
+                    if err_dl:
+                        st.error(f"❌ {err_dl}")
 
-            if df_mentah_import is not None:
-                df_siap, err_msg = proses_dataframe_import(df_mentah_import, pertahankan_id=False)
-                if err_msg:
+            if raw_bytes_import is not None:
+                df_siap, err_msg, fmt_str = parse_bytes_spreadsheet(
+                    raw_bytes=raw_bytes_import,
+                    filename=nama_file_import,
+                    existing_df=df_db_existing,
+                    pertahankan_id=False
+                )
+                if err_msg or df_siap is None:
                     st.error(f"❌ {err_msg}")
                 else:
-                    st.success(f"✅ Berhasil memvalidasi **{len(df_siap)} baris data** siap disimpan.")
+                    st.success(f"✅ Terdeteksi format **{fmt_str}** — berhasil memvalidasi **{len(df_siap)} baris data** siap disimpan.")
                     st.markdown("##### 👀 Pratinjau Data Sebelum Disimpan")
                     render_tabel_tanpa_garis(
                         df_siap,
@@ -2421,6 +2874,9 @@ elif menu == "➕ Tambah Data TO (Admin)":
                             f"🎉 Proses selesai! **{jml_baru} data baru** ditambahkan dan **{jml_ubah} data lama** diperbarui."
                         )
 
+    # ==========================================
+    # TAB 3: INPUT MANUAL SATUAN
+    # ==========================================
     with tab_manual:
         st.write("")
         with st.container(border=True):
@@ -2508,7 +2964,6 @@ elif menu == "✏️ Edit / Hapus Data TO (Admin)":
         for col_num in kolom_numerik_edit:
             df_edit[col_num] = pd.to_numeric(df_edit[col_num], errors="coerce").fillna(0.0).astype("float64")
 
-        # --- PANEL FILTER CEPAT ---
         with st.container(border=True):
             st.markdown("##### 🔍 Filter Data yang Akan Diedit / Dihapus")
             fc1, fc2, fc3 = st.columns(3)
@@ -2552,66 +3007,35 @@ elif menu == "✏️ Edit / Hapus Data TO (Admin)":
         with tab_edit_link:
             st.write("")
             with st.container(border=True):
-                st.subheader("1️⃣ Unduh Data Saat Ini untuk Diedit di Google Sheets / Excel")
+                st.subheader("1️⃣ Muat Perubahan dari Tautan Google Sheets / Drive / File")
                 st.caption(
-                    "Unduh data di bawah ini (lengkap dengan kolom `id`), unggah/tempel ke **Google Sheets**, ubah nilai atau data siswa yang diperlukan, "
-                    "lalu tempel **tautan Google Sheets** pada langkah ke-2. Pertahankan kolom `id` agar perubahan NIS, Nama, maupun Seri TO tetap akurat."
+                    "Mendukung format **Multi-Sheet Per Siswa** (`1 tab = 1 siswa`) maupun **Tabel Datar**. "
+                    "Anda juga dapat mencentang opsi **Simpan sebagai Tautan Auto-Sync** agar perubahan berikutnya di Google Sheets langsung sinkron otomatis."
                 )
 
-                df_export_edit = df_filtered_edit.sort_values("id", ascending=True).reset_index(drop=True)
-                exp_c1, exp_c2, _ = st.columns([1.2, 1.2, 2.0])
-                with exp_c1:
-                    try:
-                        buf_edit_xlsx = io.BytesIO()
-                        with pd.ExcelWriter(buf_edit_xlsx, engine="openpyxl") as writer:
-                            df_export_edit.to_excel(writer, index=False, sheet_name="Edit_Nilai_UTBK")
-                        st.download_button(
-                            label=f"📗 Download Data Edit Excel ({len(df_export_edit)} Baris)",
-                            data=buf_edit_xlsx.getvalue(),
-                            file_name=f"data_edit_utbk_{date.today()}.xlsx",
-                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                            use_container_width=True
-                        )
-                    except ImportError:
-                        st.warning("Instal `openpyxl` (`pip install openpyxl`) untuk unduh `.xlsx`.")
-
-                with exp_c2:
-                    st.download_button(
-                        label=f"📄 Download Data Edit CSV ({len(df_export_edit)} Baris)",
-                        data=df_export_edit.to_csv(index=False).encode("utf-8"),
-                        file_name=f"data_edit_utbk_{date.today()}.csv",
-                        mime="text/csv",
-                        use_container_width=True
-                    )
-
-            st.write("")
-            with st.container(border=True):
-                st.subheader("2️⃣ Muat Perubahan dari Tautan Google Sheets / File")
                 sumber_update = st.radio(
                     "Sumber Perubahan Data",
-                    ["🔗 Tautan Google Sheets (Publik / View Link)", "📂 Upload File Excel (.xlsx / .xls) atau CSV"],
+                    ["🔗 Tautan Google Sheets / Google Drive", "📂 Upload File Excel (.xlsx / .xls) atau CSV"],
                     horizontal=True,
                     key="edit_import_source"
                 )
 
-                df_mentah_update = None
+                raw_bytes_upd = None
+                nama_file_upd = "update.xlsx"
+                gsheet_edit_url = ""
 
-                if sumber_update == "🔗 Tautan Google Sheets (Publik / View Link)":
+                if sumber_update == "🔗 Tautan Google Sheets / Google Drive":
                     gsheet_edit_url = st.text_input(
-                        "Tempel Tautan Google Sheets yang Sudah Diedit",
-                        placeholder="https://docs.google.com/spreadsheets/d/1ABCdEfGhIjKlMnOpQrStUvWxYz/edit#gid=0",
+                        "Tempel Tautan Google Sheets / Drive yang Sudah Diedit",
+                        value=get_setting("gsheet_sync_url", ""),
+                        placeholder="https://docs.google.com/spreadsheets/d/1ABCdEfGhIjKlMnOpQrStUvWxYz/edit",
                         key="edit_gsheet_url"
                     )
-                    st.caption("Pastikan pengaturan berbagi Google Sheets diatur ke **Siapa saja yang memiliki link dapat melihat (Viewer)**.")
                     if gsheet_edit_url.strip():
-                        export_csv_edit_url = konversi_url_google_sheets(gsheet_edit_url)
-                        if not export_csv_edit_url:
-                            st.error("Format tautan Google Sheets tidak valid. Pastikan menyalin URL lengkap dari browser.")
-                        else:
-                            try:
-                                df_mentah_update = pd.read_csv(export_csv_edit_url)
-                            except Exception as e:
-                                st.error(f"Tidak dapat mengakses Google Sheets. Periksa izin berbagi tautan. Detail: {e}")
+                        with st.spinner("Mengunduh workbook dari Google..."):
+                            raw_bytes_upd, err_dl_upd = unduh_bytes_dari_link(gsheet_edit_url)
+                        if err_dl_upd:
+                            st.error(f"❌ {err_dl_upd}")
                 else:
                     uploaded_edit_file = st.file_uploader(
                         "Pilih file Excel / CSV yang sudah diedit",
@@ -2619,26 +3043,20 @@ elif menu == "✏️ Edit / Hapus Data TO (Admin)":
                         key="edit_file_uploader"
                     )
                     if uploaded_edit_file is not None:
-                        try:
-                            nama_f = uploaded_edit_file.name.lower()
-                            if nama_f.endswith(".csv"):
-                                df_mentah_update = pd.read_csv(uploaded_edit_file)
-                            else:
-                                xl_edit = pd.ExcelFile(uploaded_edit_file)
-                                sheet_edit = xl_edit.sheet_names[0]
-                                if len(xl_edit.sheet_names) > 1:
-                                    sheet_edit = st.selectbox("Pilih Nama Sheet Excel", xl_edit.sheet_names, key="edit_sheet_sel")
-                                df_mentah_update = pd.read_excel(xl_edit, sheet_name=sheet_edit)
-                        except ImportError:
-                            st.error("Library `openpyxl` belum terpasang. Jalankan `pip install openpyxl` di terminal.")
-                        except Exception as e:
-                            st.error(f"Gagal membaca file: {e}")
+                        raw_bytes_upd = uploaded_edit_file.getvalue()
+                        nama_file_upd = uploaded_edit_file.name
 
-                if df_mentah_update is not None:
-                    df_siap_upd, err_upd = proses_dataframe_import(df_mentah_update, pertahankan_id=True)
-                    if err_upd:
+                if raw_bytes_upd is not None:
+                    df_siap_upd, err_upd, fmt_upd = parse_bytes_spreadsheet(
+                        raw_bytes=raw_bytes_upd,
+                        filename=nama_file_upd,
+                        existing_df=df_edit,
+                        pertahankan_id=True
+                    )
+                    if err_upd or df_siap_upd is None:
                         st.error(f"❌ {err_upd}")
                     else:
+                        st.info(f"Format terdeteksi: **{fmt_upd}** ({len(df_siap_upd)} baris data terbaca).")
                         auto_recalc_link = st.checkbox(
                             "Hitung ulang `total_utbk` otomatis dari rata-rata 7 sub-tes jika skor sub-tes diubah",
                             value=True,
@@ -2690,19 +3108,27 @@ elif menu == "✏️ Edit / Hapus Data TO (Admin)":
                         )
 
                         st.write("")
-                        ikut_insert_baru = False
+                        ikut_insert_baru = True
                         if len(list_ins) > 0:
                             ikut_insert_baru = st.checkbox(
-                                f"Tambahkan juga {len(list_ins)} baris baru yang belum ada di database",
-                                value=False,
+                                f"Tambahkan juga {len(list_ins)} baris baru yang belum ada di database (mis. seri TO baru atau siswa baru)",
+                                value=True,
                                 key="edit_link_insert_new"
+                            )
+
+                        simpan_sebagai_autosync = False
+                        if sumber_update == "🔗 Tautan Google Sheets / Google Drive" and gsheet_edit_url.strip():
+                            simpan_sebagai_autosync = st.checkbox(
+                                "Simpan tautan ini sebagai sumber Auto-Sync permanen (otomatis mengikuti perubahan berikutnya di Google Sheets)",
+                                value=True,
+                                key="edit_link_save_autosync"
                             )
 
                         total_eksekusi = len(list_upd) + (len(list_ins) if ikut_insert_baru else 0)
                         if st.button(
                             f"💾 Terapkan Perubahan ke Database ({total_eksekusi} Baris)",
                             type="primary",
-                            disabled=(total_eksekusi == 0),
+                            disabled=(total_eksekusi == 0 and not simpan_sebagai_autosync),
                             use_container_width=True
                         ):
                             with get_connection() as conn:
@@ -2724,6 +3150,17 @@ elif menu == "✏️ Edit / Hapus Data TO (Admin)":
                                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                                     ''', list_ins)
                                 conn.commit()
+
+                            if simpan_sebagai_autosync and gsheet_edit_url.strip():
+                                payload_hash = hashlib.sha256(df_siap_upd.to_csv(index=False).encode("utf-8")).hexdigest()
+                                set_setting("gsheet_sync_url", gsheet_edit_url.strip())
+                                set_setting("gsheet_sync_enabled", "1")
+                                set_setting("gsheet_last_hash", payload_hash)
+                                set_setting("gsheet_last_sync_time", datetime.now().strftime("%d-%m-%Y %H:%M:%S"))
+                                set_setting(
+                                    "gsheet_last_status",
+                                    f"Aktif ({fmt_upd}): +{len(list_ins) if ikut_insert_baru else 0} baru, {len(list_upd)} diperbarui"
+                                )
 
                             pesan_sukses = f"🎉 Berhasil memperbarui **{len(list_upd)} baris data**"
                             if ikut_insert_baru and len(list_ins) > 0:
