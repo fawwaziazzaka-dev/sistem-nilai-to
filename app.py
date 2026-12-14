@@ -6,8 +6,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from fpdf import FPDF
-import openpyxl
-import urllib.request
 import hashlib
 import html
 import io
@@ -391,6 +389,7 @@ ALIAS_KOLOM_IMPORT = {
 
 # ==========================================
 # FUNGSI GENERATOR LAPORAN PDF EVALUASI UTBK
+# (MEMUAT SELURUH ISI DIAGRAM, SUB-TES & TABEL)
 # ==========================================
 def pdf_text(val) -> str:
     """Mensterilkan karakter Unicode agar kompatibel dengan font standar PDF (Latin-1)."""
@@ -738,7 +737,9 @@ def generate_laporan_utbk_pdf(
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.set_margins(12, 12, 12)
 
+    # HALAMAN 1: SOROTAN UTAMA DISTRIBUSI RATA-RATA SKOR UTBK & TABEL TOP 5
     pdf.add_page()
+
     pdf.set_fill_color(224, 242, 254)
     pdf.set_draw_color(186, 230, 253)
     pdf.rect(12, 12, 186, 23, style="DF")
@@ -861,6 +862,7 @@ def generate_laporan_utbk_pdf(
         pdf.set_font("Helvetica", "", 8.5)
         pdf.ln()
 
+    # HALAMAN 2 & 3: RINCIAN DIAGRAM & TABEL SOROTAN 7 SUB-TES UTBK (SKALA 50)
     subtest_items = list(utbk_labels.items())
     w_card = 90.0
     h_card = 96.0
@@ -928,6 +930,7 @@ def generate_laporan_utbk_pdf(
     pdf.set_text_color(30, 41, 59)
     pdf.multi_cell(w_card - 7, 4.6, pdf_text(narasi_sub))
 
+    # HALAMAN 4: TABEL RINGKASAN SKALA 50 & GRAFIK TREN PERKEMBANGAN UTBK
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 11.5)
     pdf.set_text_color(15, 23, 42)
@@ -986,4 +989,2071 @@ def generate_laporan_utbk_pdf(
         ket_tren = (
             f"Keterangan Tren UTBK: Dari pelaksanaan {to_awal} (rata-rata {skor_awal:.2f}) hingga {to_akhir} "
             f"(rata-rata {skor_akhir:.2f}), tercatat {arah} rata-rata skor UTBK sebesar {abs(delta):.2f} poin ({delta:+.2f}). "
-            f"Grafik panel bawah memperlihatkan pergerakan masing-masing dari 7 sub-tes UTB
+            f"Grafik panel bawah memperlihatkan pergerakan masing-masing dari 7 sub-tes UTBK antar seri pelaksanaan."
+        )
+    else:
+        ket_tren = (
+            f"Keterangan Tren UTBK: Saat ini data tersedia untuk 1 seri evaluasi ({urutan_to[0]}). "
+            f"Grafik perkembangan antar seri akan menampilkan garis perbandingan setelah seri TO berikutnya diinput."
+        )
+
+    pdf.set_fill_color(248, 250, 252)
+    pdf.set_draw_color(203, 213, 225)
+    pdf.set_font("Helvetica", "", 8.6)
+    pdf.set_text_color(30, 41, 59)
+    pdf.multi_cell(186, 4.7, pdf_text(ket_tren), border=1, fill=True)
+
+    # HALAMAN 5+: DAFTAR CAPAIAN SKOR UTBK LENGKAP & PERINGKAT PER SUB-TES
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 11.5)
+    pdf.set_text_color(15, 23, 42)
+    pdf.cell(0, 6.5, pdf_text(f"6. Daftar Capaian Skor UTBK Lengkap (Rata-rata & 7 Sub-tes) - {sel_to_fokus}"), ln=True)
+    pdf.set_font("Helvetica", "", 8.3)
+    pdf.set_text_color(71, 85, 105)
+    pdf.cell(0, 4.8, pdf_text("Diurutkan berdasarkan Rata-rata Skor UTBK tertinggi ke terendah."), ln=True)
+    pdf.ln(1.5)
+
+    df_lampiran = df_capai.sort_values(by="total_utbk", ascending=False).reset_index(drop=True)
+    col_w_lamp = [9, 44, 19, 22, 11.5, 11.5, 11.5, 11.5, 12.5, 12.5, 11.5, 19.0]
+    headers_lamp = ["No", "Nama Siswa", "NIS", "Seri TO", "PU", "PK", "PPU", "PBM", "L.Ind", "L.Ing", "PM", "Rata2"]
+
+    def cetak_header_lampiran():
+        pdf.set_fill_color(228, 240, 253)
+        pdf.set_text_color(3, 105, 161)
+        pdf.set_font("Helvetica", "B", 7.4)
+        for h_txt, cw in zip(headers_lamp, col_w_lamp):
+            align_h = "R" if h_txt not in ("No", "Nama Siswa", "NIS", "Seri TO") else "L"
+            pdf.cell(cw, 6.2, pdf_text(h_txt), fill=True, align=align_h)
+        pdf.ln()
+
+    cetak_header_lampiran()
+
+    for idx, r in df_lampiran.iterrows():
+        if pdf.get_y() > 272:
+            pdf.add_page()
+            cetak_header_lampiran()
+
+        fill_row = idx % 2 == 1
+        pdf.set_fill_color(244, 248, 254)
+        pdf.set_font("Helvetica", "", 7.4)
+        pdf.set_text_color(30, 41, 59)
+
+        pdf.cell(col_w_lamp[0], 5.6, str(idx + 1), fill=fill_row)
+        pdf.cell(col_w_lamp[1], 5.6, pdf_text(r["nama"][:24]), fill=fill_row)
+        pdf.cell(col_w_lamp[2], 5.6, pdf_text(r["nis"][:10]), fill=fill_row)
+        pdf.cell(col_w_lamp[3], 5.6, pdf_text(r["nama_to"][:12]), fill=fill_row)
+        pdf.cell(col_w_lamp[4], 5.6, f"{r['utbk_pu']:g}", fill=fill_row, align="R")
+        pdf.cell(col_w_lamp[5], 5.6, f"{r['utbk_pk']:g}", fill=fill_row, align="R")
+        pdf.cell(col_w_lamp[6], 5.6, f"{r['utbk_ppu']:g}", fill=fill_row, align="R")
+        pdf.cell(col_w_lamp[7], 5.6, f"{r['utbk_pbm']:g}", fill=fill_row, align="R")
+        pdf.cell(col_w_lamp[8], 5.6, f"{r['utbk_lit_indo']:g}", fill=fill_row, align="R")
+        pdf.cell(col_w_lamp[9], 5.6, f"{r['utbk_lit_ing']:g}", fill=fill_row, align="R")
+        pdf.cell(col_w_lamp[10], 5.6, f"{r['utbk_pm']:g}", fill=fill_row, align="R")
+
+        pdf.set_font("Helvetica", "B", 7.4)
+        pdf.set_text_color(2, 132, 199)
+        pdf.cell(col_w_lamp[11], 5.6, f"{r['total_utbk']:.2f}", fill=fill_row, align="R")
+        pdf.ln()
+
+    # BAGIAN 7: REKAPITULASI PERINGKAT LENGKAP PER SUB-TES UTBK (7 TABEL)
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 11.5)
+    pdf.set_text_color(15, 23, 42)
+    pdf.cell(0, 6.5, pdf_text(f"7. Rekapitulasi Peringkat Lengkap per Sub-tes UTBK - {sel_to_fokus}"), ln=True)
+    pdf.set_font("Helvetica", "", 8.3)
+    pdf.set_text_color(71, 85, 105)
+    pdf.cell(0, 4.8, pdf_text("Daftar lengkap peringkat siswa pada masing-masing dari 7 sub-tes UTBK."), ln=True)
+    pdf.ln(3)
+
+    cw_pair = [8.5, 45.5, 22.0, 14.0]
+
+    for pair_idx in range(0, len(subtest_items), 2):
+        left_col_db, left_label = subtest_items[pair_idx]
+        left_df = (
+            df_capai[["nama", "nama_to", left_col_db]]
+            .sort_values(by=left_col_db, ascending=False)
+            .reset_index(drop=True)
+        )
+
+        has_right = (pair_idx + 1) < len(subtest_items)
+        if has_right:
+            right_col_db, right_label = subtest_items[pair_idx + 1]
+            right_df = (
+                df_capai[["nama", "nama_to", right_col_db]]
+                .sort_values(by=right_col_db, ascending=False)
+                .reset_index(drop=True)
+            )
+        else:
+            right_label = ""
+            right_df = pd.DataFrame()
+
+        if pdf.get_y() > 245:
+            pdf.add_page()
+
+        def cetak_judul_dan_header_pasangan():
+            y_hdr = pdf.get_y()
+            pdf.set_xy(12.0, y_hdr)
+            pdf.set_font("Helvetica", "B", 9.0)
+            pdf.set_text_color(15, 23, 42)
+            pdf.cell(90.0, 5.5, pdf_text(f"Rekap {left_label}"))
+
+            if has_right:
+                pdf.set_xy(108.0, y_hdr)
+                pdf.cell(90.0, 5.5, pdf_text(f"Rekap {right_label}"))
+
+            y_th = y_hdr + 5.8
+            pdf.set_fill_color(228, 240, 253)
+            pdf.set_text_color(3, 105, 161)
+            pdf.set_font("Helvetica", "B", 7.2)
+
+            pdf.set_xy(12.0, y_th)
+            for h_txt, w_c in zip(["No.", "Nama Siswa", "Seri TO", "Skor"], cw_pair):
+                pdf.cell(w_c, 5.8, h_txt, fill=True, align="R" if h_txt == "Skor" else "L")
+
+            if has_right:
+                pdf.set_xy(108.0, y_th)
+                for h_txt, w_c in zip(["No.", "Nama Siswa", "Seri TO", "Skor"], cw_pair):
+                    pdf.cell(w_c, 5.8, h_txt, fill=True, align="R" if h_txt == "Skor" else "L")
+
+            pdf.set_y(y_th + 5.8)
+
+        cetak_judul_dan_header_pasangan()
+
+        max_rows = max(len(left_df), len(right_df))
+        for r_i in range(max_rows):
+            if pdf.get_y() > 272:
+                pdf.add_page()
+                cetak_judul_dan_header_pasangan()
+
+            y_row = pdf.get_y()
+            fill_r = r_i % 2 == 1
+            pdf.set_fill_color(244, 248, 254)
+
+            if r_i < len(left_df):
+                rl = left_df.iloc[r_i]
+                pdf.set_xy(12.0, y_row)
+                pdf.set_font("Helvetica", "", 7.2)
+                pdf.set_text_color(30, 41, 59)
+                pdf.cell(cw_pair[0], 5.4, str(r_i + 1), fill=fill_r)
+                pdf.cell(cw_pair[1], 5.4, pdf_text(rl["nama"][:25]), fill=fill_r)
+                pdf.cell(cw_pair[2], 5.4, pdf_text(rl["nama_to"][:12]), fill=fill_r)
+                pdf.set_font("Helvetica", "B", 7.2)
+                pdf.set_text_color(2, 132, 199)
+                pdf.cell(cw_pair[3], 5.4, f"{round(rl[left_col_db], 2):g}", fill=fill_r, align="R")
+
+            if has_right and r_i < len(right_df):
+                rr = right_df.iloc[r_i]
+                pdf.set_xy(108.0, y_row)
+                pdf.set_font("Helvetica", "", 7.2)
+                pdf.set_text_color(30, 41, 59)
+                pdf.cell(cw_pair[0], 5.4, str(r_i + 1), fill=fill_r)
+                pdf.cell(cw_pair[1], 5.4, pdf_text(rr["nama"][:25]), fill=fill_r)
+                pdf.cell(cw_pair[2], 5.4, pdf_text(rr["nama_to"][:12]), fill=fill_r)
+                pdf.set_font("Helvetica", "B", 7.2)
+                pdf.set_text_color(2, 132, 199)
+                pdf.cell(cw_pair[3], 5.4, f"{round(rr[right_col_db], 2):g}", fill=fill_r, align="R")
+
+            pdf.set_y(y_row + 5.4)
+
+        pdf.ln(5)
+
+    return bytes(pdf.output())
+
+# ==========================================
+# FUNGSI HELPER IMPORT & UPDATE EXCEL / CSV / GOOGLE SHEETS
+# ==========================================
+def buat_template_df() -> pd.DataFrame:
+    """Membuat contoh DataFrame template siap unduh untuk Excel / CSV."""
+    return pd.DataFrame([
+        {
+            "nis": "SISWA-21",
+            "nama": "Contoh Nama Siswa",
+            "kategori": "Eksternal",
+            "nama_to": "TO 4",
+            "tanggal": str(date.today()),
+            "utbk_pu": 560.0,
+            "utbk_pk": 540.0,
+            "utbk_ppu": 580.0,
+            "utbk_pbm": 550.0,
+            "utbk_lit_indo": 590.0,
+            "utbk_lit_ing": 570.0,
+            "utbk_pm": 530.0,
+            "total_utbk": 0.0
+        }
+    ])
+
+def konversi_url_google_sheets(url: str) -> str | None:
+    """Mengubah tautan Google Sheets menjadi URL unduhan CSV langsung."""
+    match_id = re.search(r"/spreadsheets/d/([a-zA-Z0-9-_]+)", url.strip())
+    if not match_id:
+        return None
+    sheet_id = match_id.group(1)
+    match_gid = re.search(r"[#&?]gid=(\d+)", url.strip())
+    gid = match_gid.group(1) if match_gid else "0"
+    return f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=csv&gid={gid}"
+
+def proses_dataframe_import(df_mentah: pd.DataFrame, pertahankan_id: bool = False) -> tuple[pd.DataFrame | None, str | None]:
+    """Menormalisasi header kolom, tipe data, dan menghitung rata-rata UTBK otomatis."""
+    if df_mentah is None or df_mentah.empty:
+        return None, "File atau sheet yang dimuat kosong."
+
+    df_clean = df_mentah.copy()
+    new_cols = []
+    for c in df_clean.columns:
+        key = re.sub(r"\s+", " ", str(c).strip().lower().replace(".", ""))
+        new_cols.append(ALIAS_KOLOM_IMPORT.get(key, key))
+    df_clean.columns = new_cols
+    df_clean = df_clean.loc[:, ~df_clean.columns.duplicated()]
+
+    kolom_wajib = ["nis", "nama", "nama_to"]
+    kurang = [k for k in kolom_wajib if k not in df_clean.columns]
+    if kurang:
+        return None, f"Kolom wajib berikut tidak ditemukan: {', '.join(kurang)}. Gunakan template agar struktur sesuai."
+
+    has_id = pertahankan_id and ("id" in df_clean.columns)
+    if has_id:
+        df_clean["id"] = pd.to_numeric(df_clean["id"], errors="coerce").fillna(0).astype("int64")
+
+    defaults = {
+        "kategori": "Eksternal",
+        "tanggal": str(date.today()),
+        "utbk_pu": 0.0,
+        "utbk_pk": 0.0,
+        "utbk_ppu": 0.0,
+        "utbk_pbm": 0.0,
+        "utbk_lit_indo": 0.0,
+        "utbk_lit_ing": 0.0,
+        "utbk_pm": 0.0,
+        "total_utbk": 0.0
+    }
+    for col, val in defaults.items():
+        if col not in df_clean.columns:
+            df_clean[col] = val
+
+    target_cols = (["id"] if has_id else []) + KOLOM_IMPORT_STANDAR
+    df_clean = df_clean[target_cols].copy()
+
+    for col in ["nis", "nama", "nama_to"]:
+        df_clean[col] = df_clean[col].fillna("").astype(str).str.strip()
+    df_clean = df_clean[(df_clean["nis"] != "") & (df_clean["nama"] != "") & (df_clean["nama_to"] != "")]
+
+    if df_clean.empty:
+        return None, "Tidak ada baris valid yang memiliki NIS, Nama Siswa, dan Seri TO."
+
+    df_clean["kategori"] = (
+        df_clean["kategori"]
+        .fillna("Eksternal")
+        .astype(str)
+        .str.strip()
+        .apply(lambda x: "Internal" if x.lower() == "internal" else "Eksternal")
+    )
+
+    tgl_parsed = pd.to_datetime(df_clean["tanggal"], errors="coerce")
+    df_clean["tanggal"] = tgl_parsed.fillna(pd.Timestamp(date.today())).dt.strftime("%Y-%m-%d")
+
+    kolom_angka = SUB_UTBK_COLS + ["total_utbk"]
+    for col in kolom_angka:
+        s_num = df_clean[col].astype(str).str.replace(",", ".", regex=False)
+        df_clean[col] = pd.to_numeric(s_num, errors="coerce").fillna(0.0).astype("float64")
+
+    df_clean["total_utbk"] = df_clean["total_utbk"].astype("float64")
+    mask_auto = df_clean["total_utbk"] <= 0
+    df_clean.loc[mask_auto, "total_utbk"] = (
+        (df_clean.loc[mask_auto, SUB_UTBK_COLS].sum(axis=1) / 7.0)
+        .round(2)
+        .astype("float64")
+    )
+
+    return df_clean.reset_index(drop=True), None
+
+def simpan_batch_nilai_to(df_siap: pd.DataFrame, mode_simpan: str) -> tuple[int, int]:
+    """Menyimpan banyak baris nilai TO sekaligus ke SQLite."""
+    jml_insert = 0
+    jml_update = 0
+
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        for _, r in df_siap.iterrows():
+            if mode_simpan == "Perbarui jika NIS + Seri TO sudah ada (Upsert)":
+                cursor.execute(
+                    "SELECT id FROM nilai_to WHERE LOWER(nis)=? AND LOWER(nama_to)=?",
+                    (r["nis"].lower(), r["nama_to"].lower())
+                )
+                existing = cursor.fetchone()
+                if existing:
+                    cursor.execute('''
+                        UPDATE nilai_to SET
+                            nama=?, kategori=?, tanggal=?,
+                            utbk_pu=?, utbk_pk=?, utbk_ppu=?, utbk_pbm=?,
+                            utbk_lit_indo=?, utbk_lit_ing=?, utbk_pm=?, total_utbk=?
+                        WHERE id=?
+                    ''', (
+                        r["nama"], r["kategori"], r["tanggal"],
+                        float(r["utbk_pu"]), float(r["utbk_pk"]), float(r["utbk_ppu"]), float(r["utbk_pbm"]),
+                        float(r["utbk_lit_indo"]), float(r["utbk_lit_ing"]), float(r["utbk_pm"]), float(r["total_utbk"]),
+                        existing[0]
+                    ))
+                    jml_update += 1
+                    continue
+
+            cursor.execute('''
+                INSERT INTO nilai_to (
+                    nis, nama, kategori, nama_to, tanggal,
+                    utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                r["nis"], r["nama"], r["kategori"], r["nama_to"], r["tanggal"],
+                float(r["utbk_pu"]), float(r["utbk_pk"]), float(r["utbk_ppu"]), float(r["utbk_pbm"]),
+                float(r["utbk_lit_indo"]), float(r["utbk_lit_ing"]), float(r["utbk_pm"]), float(r["total_utbk"])
+            ))
+            jml_insert += 1
+
+        conn.commit()
+    return jml_insert, jml_update
+
+def analisis_perubahan_spreadsheet(
+    df_siap: pd.DataFrame,
+    df_db: pd.DataFrame,
+    auto_recalc_utbk: bool = True
+) -> tuple[pd.DataFrame, list[tuple], list[tuple]]:
+    """
+    Membandingkan data hasil upload/link dengan isi database saat ini.
+    Mengembalikan: (df_pratinjau, list_tuple_update, list_tuple_insert_baru)
+    """
+    has_id_col = "id" in df_siap.columns
+    by_id = {int(row["id"]): row for _, row in df_db.iterrows()}
+    by_key = {(str(row["nis"]).strip().lower(), str(row["nama_to"]).strip().lower()): row for _, row in df_db.iterrows()}
+
+    label_kolom_ringkas = {
+        "nis": "NIS",
+        "nama": "Nama",
+        "kategori": "Kategori",
+        "nama_to": "Seri TO",
+        "tanggal": "Tanggal",
+        "utbk_pu": "PU",
+        "utbk_pk": "PK",
+        "utbk_ppu": "PPU",
+        "utbk_pbm": "PBM",
+        "utbk_lit_indo": "Lit.Indo",
+        "utbk_lit_ing": "Lit.Ing",
+        "utbk_pm": "PM",
+        "total_utbk": "Rata2"
+    }
+
+    preview_rows = []
+    update_tuples = []
+    insert_tuples = []
+
+    for _, r in df_siap.iterrows():
+        existing_row = None
+        if has_id_col and int(r["id"]) > 0 and int(r["id"]) in by_id:
+            existing_row = by_id[int(r["id"])]
+        else:
+            k_pair = (str(r["nis"]).strip().lower(), str(r["nama_to"]).strip().lower())
+            if k_pair in by_key:
+                existing_row = by_key[k_pair]
+
+        if existing_row is not None:
+            perubahan_list = []
+            subtes_berubah = False
+            total_manual_berubah = False
+
+            for col in KOLOM_IMPORT_STANDAR:
+                if col in SUB_UTBK_COLS or col == "total_utbk":
+                    v_baru = float(r[col])
+                    v_lama = float(existing_row[col])
+                    if round(v_baru, 2) != round(v_lama, 2):
+                        if col in SUB_UTBK_COLS:
+                            subtes_berubah = True
+                            perubahan_list.append(f"{label_kolom_ringkas[col]}: {v_lama:g} -> {v_baru:g}")
+                        elif col == "total_utbk":
+                            total_manual_berubah = True
+                else:
+                    s_baru = str(r[col]).strip()
+                    s_lama = str(existing_row[col]).strip()
+                    if s_baru != s_lama:
+                        perubahan_list.append(f"{label_kolom_ringkas[col]}: {s_lama} -> {s_baru}")
+
+            final_tot = float(r["total_utbk"])
+            if auto_recalc_utbk and ((subtes_berubah and not total_manual_berubah) or final_tot <= 0):
+                final_tot = round(sum(float(r[c]) for c in SUB_UTBK_COLS) / 7.0, 2)
+
+            v_tot_lama = float(existing_row["total_utbk"])
+            if round(final_tot, 2) != round(v_tot_lama, 2):
+                perubahan_list.append(f"Rata2: {v_tot_lama:g} -> {final_tot:g}")
+
+            if len(perubahan_list) > 0:
+                status_str = "Diperbarui"
+                ket_ubah = ", ".join(perubahan_list)
+                update_tuples.append((
+                    str(r["nis"]).strip(),
+                    str(r["nama"]).strip(),
+                    "Internal" if str(r["kategori"]).strip() == "Internal" else "Eksternal",
+                    str(r["nama_to"]).strip(),
+                    str(r["tanggal"]).strip(),
+                    float(r["utbk_pu"]),
+                    float(r["utbk_pk"]),
+                    float(r["utbk_ppu"]),
+                    float(r["utbk_pbm"]),
+                    float(r["utbk_lit_indo"]),
+                    float(r["utbk_lit_ing"]),
+                    float(r["utbk_pm"]),
+                    final_tot,
+                    int(existing_row["id"])
+                ))
+            else:
+                status_str = "Tetap (Tidak Berubah)"
+                ket_ubah = "-"
+
+            preview_rows.append({
+                "Status": status_str,
+                "ID DB": int(existing_row["id"]),
+                "NIS": str(r["nis"]).strip(),
+                "Nama Siswa": str(r["nama"]).strip(),
+                "Seri TO": str(r["nama_to"]).strip(),
+                "Rata2 UTBK": final_tot,
+                "Detail Perubahan": ket_ubah
+            })
+        else:
+            final_tot = float(r["total_utbk"])
+            if final_tot <= 0:
+                final_tot = round(sum(float(r[c]) for c in SUB_UTBK_COLS) / 7.0, 2)
+
+            insert_tuples.append((
+                str(r["nis"]).strip(),
+                str(r["nama"]).strip(),
+                "Internal" if str(r["kategori"]).strip() == "Internal" else "Eksternal",
+                str(r["nama_to"]).strip(),
+                str(r["tanggal"]).strip(),
+                float(r["utbk_pu"]),
+                float(r["utbk_pk"]),
+                float(r["utbk_ppu"]),
+                float(r["utbk_pbm"]),
+                float(r["utbk_lit_indo"]),
+                float(r["utbk_lit_ing"]),
+                float(r["utbk_pm"]),
+                final_tot
+            ))
+            preview_rows.append({
+                "Status": "Data Baru (Belum Ada di DB)",
+                "ID DB": "-",
+                "NIS": str(r["nis"]).strip(),
+                "Nama Siswa": str(r["nama"]).strip(),
+                "Seri TO": str(r["nama_to"]).strip(),
+                "Rata2 UTBK": final_tot,
+                "Detail Perubahan": "Record baru (opsional ditambahkan)"
+            })
+
+    return pd.DataFrame(preview_rows), update_tuples, insert_tuples
+
+# ==========================================
+# HELPER VISUALISASI PLOTLY & TABEL
+# ==========================================
+def terapkan_gaya_plotly(fig, height: int = 340, is_pie: bool = False):
+    """Menyelaraskan tampilan grafik Plotly dengan kartu putih & latar biru tipis."""
+    fig.update_layout(
+        template="plotly_white",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="Inter, sans-serif", color="#1E293B", size=12),
+        title_font=dict(size=15, color="#0F172A"),
+        height=height,
+        legend=dict(
+            bgcolor="rgba(246, 250, 255, 0.9)",
+            bordercolor="#D6E7FA",
+            borderwidth=1,
+            font=dict(size=11, color="#334155")
+        ),
+        hoverlabel=dict(
+            bgcolor="#FFFFFF",
+            bordercolor="#0284C7",
+            font=dict(family="Inter, sans-serif", size=12, color="#0F172A")
+        )
+    )
+    if is_pie:
+        fig.update_traces(marker=dict(line=dict(color="#FFFFFF", width=2)))
+    else:
+        fig.update_xaxes(
+            showgrid=False,
+            linecolor="#CBD5E1",
+            tickfont=dict(color="#475569")
+        )
+        fig.update_yaxes(
+            gridcolor="#E2EDF9",
+            zerolinecolor="#CBD5E1",
+            tickfont=dict(color="#475569")
+        )
+    return fig
+
+def kategorikan_skor(nilai: float) -> str:
+    if nilai >= 800:
+        return "≥ 800"
+    elif nilai >= 750:
+        return "750 - 799"
+    elif nilai >= 700:
+        return "700 - 749"
+    elif nilai >= 650:
+        return "650 - 699"
+    elif nilai >= 600:
+        return "600 - 649"
+    elif nilai >= 550:
+        return "550 - 599"
+    elif nilai >= 500:
+        return "500 - 549"
+    elif nilai >= 450:
+        return "450 - 499"
+    elif nilai >= 400:
+        return "400 - 449"
+    else:
+        return "< 400"
+
+def susun_data_pie_dengan_siswa(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
+    """Menyusun jumlah data per kategori skala 50 beserta daftar nama siswa untuk tooltip."""
+    temp = df_sumber[['nama', 'nama_to', col_db]].copy()
+    temp['Kategori Skor'] = temp[col_db].apply(kategorikan_skor)
+
+    rows = []
+    for kat in URUTAN_KATEGORI:
+        sub = temp[temp['Kategori Skor'] == kat].sort_values(by=col_db, ascending=False)
+        jml = len(sub)
+        if jml > 0:
+            daftar_item = [
+                f"• {r['nama']} ({r['nama_to']}: {round(r[col_db], 2):g})"
+                for _, r in sub.head(10).iterrows()
+            ]
+            if jml > 10:
+                daftar_item.append(f"• ...dan {jml - 10} lainnya")
+            daftar_str = "<br>" + "<br>".join(daftar_item)
+        else:
+            daftar_str = "-"
+
+        rows.append({
+            'Kategori Skor': kat,
+            'Jumlah': jml,
+            'Daftar Siswa': daftar_str
+        })
+    return pd.DataFrame(rows)
+
+def buat_tabel_sorotan(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
+    """Mengambil 5 catatan capaian skor tertinggi pada kolom tertentu secara netral."""
+    sorotan_df = (
+        df_sumber[['nama', 'nama_to', col_db]]
+        .sort_values(by=col_db, ascending=False)
+        .head(5)
+        .reset_index(drop=True)
+    )
+    sorotan_df.insert(0, 'No.', [str(i) for i in range(1, len(sorotan_df) + 1)])
+    sorotan_df.columns = ['No.', 'Nama Siswa', 'Seri TO', 'Skor']
+    sorotan_df['Skor'] = sorotan_df['Skor'].apply(lambda x: f"{round(x, 2):g}")
+    return sorotan_df
+
+def buat_tabel_rekap_subtes(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
+    """Menyusun daftar capaian skor siswa dari nilai tertinggi ke bawah secara netral."""
+    rekap_df = (
+        df_sumber[['nama', 'nama_to', col_db]]
+        .sort_values(by=col_db, ascending=False)
+        .reset_index(drop=True)
+    )
+    rekap_df.insert(0, 'No.', [str(i) for i in range(1, len(rekap_df) + 1)])
+    rekap_df.columns = ['No.', 'Nama Siswa', 'Seri TO', 'Skor']
+    rekap_df['Skor'] = rekap_df['Skor'].apply(lambda x: f"{round(x, 2):g}")
+    return rekap_df
+
+def render_tabel_tanpa_garis(
+    df_tabel: pd.DataFrame,
+    height: int | None = None,
+    right_cols: list[str] | None = None,
+    accent_cols: list[str] | None = None,
+    muted_cols: list[str] | None = None
+):
+    """Merender seluruh jenis tabel secara bersih tanpa garis tepi maupun garis sel."""
+    right_set = set(right_cols or [])
+    accent_set = set(accent_cols or [])
+    muted_set = set(muted_cols or [])
+
+    for col in df_tabel.columns:
+        if pd.api.types.is_numeric_dtype(df_tabel[col]):
+            right_set.add(col)
+
+    headers_html = []
+    for col in df_tabel.columns:
+        th_cls = " class='align-right'" if col in right_set else ""
+        headers_html.append(f"<th{th_cls}>{html.escape(str(col))}</th>")
+
+    rows_html = []
+    for _, row in df_tabel.iterrows():
+        cells_html = []
+        for col in df_tabel.columns:
+            val = row[col]
+            if pd.isna(val):
+                val_str = "-"
+            elif isinstance(val, float):
+                val_str = f"{round(val, 2):g}"
+            else:
+                val_str = str(val)
+
+            classes = []
+            if col in right_set:
+                classes.append("align-right")
+            if col in accent_set:
+                classes.append("cell-accent")
+            elif col in muted_set:
+                classes.append("cell-muted")
+            elif col not in right_set:
+                classes.append("cell-primary")
+
+            cls_attr = f" class='{' '.join(classes)}'" if classes else ""
+            cells_html.append(f"<td{cls_attr}>{html.escape(val_str)}</td>")
+        rows_html.append(f"<tr>{''.join(cells_html)}</tr>")
+
+    style_attr = f" style='max-height: {height}px;'" if height else ""
+    table_html = (
+        f"<div class='clean-table-scroll'{style_attr}>"
+        f"<table class='clean-borderless'>"
+        f"<thead><tr>{''.join(headers_html)}</tr></thead>"
+        f"<tbody>{''.join(rows_html)}</tbody>"
+        f"</table>"
+        f"</div>"
+    )
+    st.markdown(table_html, unsafe_allow_html=True)
+
+# DATA AWAL (60 RECORD UTBK)
+INITIAL_DATA_TO = [
+    ('SISWA-01', 'Adnan Kautsar Elmuhariah', 'Eksternal', 'TO 1', '2026-09-01', 466.0, 444.0, 535.0, 530.0, 595.0, 491.0, 386.0, 492.43),
+    ('SISWA-01', 'Adnan Kautsar Elmuhariah', 'Eksternal', 'TO 2', '2026-10-01', 559.0, 485.0, 516.0, 511.0, 583.5, 591.0, 422.0, 523.93),
+    ('SISWA-01', 'Adnan Kautsar Elmuhariah', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 560.0, 474.0, 437.0, 576.0, 581.5, 573.0, 288.0, 498.5),
+    ('SISWA-02', 'Ahmad Bayu Febriatno', 'Eksternal', 'TO 1', '2026-09-01', 354.0, 326.0, 557.0, 502.0, 531.0, 390.0, 289.0, 421.29),
+    ('SISWA-02', 'Ahmad Bayu Febriatno', 'Eksternal', 'TO 2', '2026-10-01', 494.0, 448.0, 528.0, 454.0, 553.5, 475.0, 479.0, 490.21),
+    ('SISWA-02', 'Ahmad Bayu Febriatno', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 559.0, 407.0, 418.0, 488.0, 491.5, 436.0, 438.0, 462.5),
+    ('SISWA-03', 'Arwanpriyanto Pamungkas', 'Eksternal', 'TO 1', '2026-09-01', 477.0, 391.0, 480.0, 520.0, 491.0, 525.0, 331.0, 459.29),
+    ('SISWA-03', 'Arwanpriyanto Pamungkas', 'Eksternal', 'TO 2', '2026-10-01', 552.0, 467.0, 436.0, 637.0, 612.0, 553.0, 485.0, 534.57),
+    ('SISWA-03', 'Arwanpriyanto Pamungkas', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 506.0, 453.0, 576.0, 643.0, 574.0, 557.0, 386.0, 527.86),
+    ('SISWA-04', 'Fatih Nashiruddin', 'Eksternal', 'TO 1', '2026-09-01', 583.0, 442.0, 594.0, 483.0, 581.0, 556.0, 529.0, 538.29),
+    ('SISWA-04', 'Fatih Nashiruddin', 'Eksternal', 'TO 2', '2026-10-01', 584.0, 485.0, 593.0, 571.0, 592.0, 556.0, 564.0, 563.57),
+    ('SISWA-04', 'Fatih Nashiruddin', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 557.0, 508.0, 604.0, 509.0, 556.5, 429.0, 534.0, 528.21),
+    ('SISWA-05', 'Fawwaz Izzuddin Az Zaka', 'Eksternal', 'TO 1', '2026-09-01', 595.0, 537.0, 569.0, 539.0, 528.5, 483.0, 521.0, 538.93),
+    ('SISWA-05', 'Fawwaz Izzuddin Az Zaka', 'Eksternal', 'TO 2', '2026-10-01', 558.0, 553.0, 641.0, 468.0, 565.5, 462.0, 580.0, 546.79),
+    ('SISWA-05', 'Fawwaz Izzuddin Az Zaka', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 560.0, 639.0, 650.0, 559.0, 591.0, 563.0, 619.0, 597.29),
+    ('SISWA-06', 'Febyan Syafti', 'Eksternal', 'TO 1', '2026-09-01', 417.0, 472.0, 499.0, 470.0, 414.0, 465.0, 446.0, 454.71),
+    ('SISWA-06', 'Febyan Syafti', 'Eksternal', 'TO 2', '2026-10-01', 430.0, 448.0, 531.0, 434.0, 497.0, 439.0, 426.0, 457.86),
+    ('SISWA-06', 'Febyan Syafti', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 520.0, 462.0, 417.0, 469.0, 524.0, 464.0, 431.0, 469.57),
+    ('SISWA-07', 'Husni Fauzan Hadi', 'Eksternal', 'TO 1', '2026-09-01', 511.0, 510.0, 422.0, 560.0, 474.5, 498.0, 451.0, 489.5),
+    ('SISWA-07', 'Husni Fauzan Hadi', 'Eksternal', 'TO 2', '2026-10-01', 469.0, 408.0, 486.0, 475.0, 458.5, 582.0, 459.0, 476.79),
+    ('SISWA-07', 'Husni Fauzan Hadi', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 499.0, 480.0, 498.0, 458.0, 553.5, 569.0, 387.0, 492.07),
+    ('SISWA-08', 'Imran Albuqori', 'Eksternal', 'TO 1', '2026-09-01', 477.0, 489.0, 503.0, 572.0, 575.0, 547.0, 557.0, 531.43),
+    ('SISWA-08', 'Imran Albuqori', 'Eksternal', 'TO 2', '2026-10-01', 598.0, 450.0, 567.0, 622.0, 593.0, 573.0, 560.0, 566.14),
+    ('SISWA-08', 'Imran Albuqori', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 571.0, 478.0, 640.0, 665.0, 554.0, 595.0, 370.0, 553.29),
+    ('SISWA-09', 'Moch Nabil Fawaz Afnand', 'Eksternal', 'TO 1', '2026-09-01', 475.0, 387.0, 475.0, 468.0, 558.0, 438.0, 452.0, 464.71),
+    ('SISWA-09', 'Moch Nabil Fawaz Afnand', 'Eksternal', 'TO 2', '2026-10-01', 482.0, 411.0, 518.0, 531.0, 563.0, 530.0, 504.0, 505.57),
+    ('SISWA-09', 'Moch Nabil Fawaz Afnand', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 511.0, 502.0, 580.0, 529.0, 504.5, 441.0, 410.0, 496.79),
+    ('SISWA-10', 'Muhamad Dzakwan', 'Eksternal', 'TO 1', '2026-09-01', 470.0, 472.0, 433.0, 612.0, 471.0, 514.0, 449.0, 488.71),
+    ('SISWA-10', 'Muhamad Dzakwan', 'Eksternal', 'TO 2', '2026-10-01', 522.0, 491.0, 514.0, 486.0, 582.0, 435.0, 492.0, 503.14),
+    ('SISWA-10', 'Muhamad Dzakwan', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 519.0, 507.0, 576.0, 582.0, 547.5, 460.0, 486.0, 525.36),
+    ('SISWA-11', 'Muhammad Abdul Razzaq', 'Eksternal', 'TO 1', '2026-09-01', 456.0, 431.0, 536.0, 563.0, 529.0, 619.0, 431.0, 509.29),
+    ('SISWA-11', 'Muhammad Abdul Razzaq', 'Eksternal', 'TO 2', '2026-10-01', 469.0, 390.0, 413.0, 572.0, 554.5, 492.0, 448.0, 476.93),
+    ('SISWA-11', 'Muhammad Abdul Razzaq', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 557.0, 457.0, 538.0, 508.0, 510.5, 506.0, 413.0, 498.5),
+    ('SISWA-12', 'Muhammad Akmal Hisyam', 'Eksternal', 'TO 1', '2026-09-01', 591.0, 575.0, 563.0, 578.0, 561.0, 577.0, 464.0, 558.43),
+    ('SISWA-12', 'Muhammad Akmal Hisyam', 'Eksternal', 'TO 2', '2026-10-01', 547.0, 544.0, 547.0, 598.0, 583.5, 569.0, 594.0, 568.93),
+    ('SISWA-12', 'Muhammad Akmal Hisyam', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 509.0, 567.0, 594.0, 640.0, 585.5, 618.0, 507.0, 574.36),
+    ('SISWA-13', 'Muhammad Farid', 'Eksternal', 'TO 1', '2026-09-01', 468.0, 460.0, 533.0, 630.0, 582.5, 554.0, 435.0, 523.21),
+    ('SISWA-13', 'Muhammad Farid', 'Eksternal', 'TO 2', '2026-10-01', 569.0, 449.0, 570.0, 499.0, 571.0, 579.0, 412.0, 521.29),
+    ('SISWA-13', 'Muhammad Farid', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 574.0, 444.0, 577.0, 575.0, 524.5, 575.0, 563.0, 547.5),
+    ('SISWA-14', 'Muhammad Haidar Bagdadi', 'Eksternal', 'TO 1', '2026-09-01', 557.0, 485.0, 608.0, 542.0, 549.0, 518.0, 488.0, 535.29),
+    ('SISWA-14', 'Muhammad Haidar Bagdadi', 'Eksternal', 'TO 2', '2026-10-01', 509.0, 527.0, 519.0, 535.0, 525.5, 507.0, 553.0, 525.07),
+    ('SISWA-14', 'Muhammad Haidar Bagdadi', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 564.0, 542.0, 622.0, 500.0, 522.5, 397.0, 509.0, 522.36),
+    ('SISWA-15', 'Muhammad Ilham Maulidin', 'Eksternal', 'TO 1', '2026-09-01', 573.0, 433.0, 506.0, 525.0, 536.0, 424.0, 403.0, 485.71),
+    ('SISWA-15', 'Muhammad Ilham Maulidin', 'Eksternal', 'TO 2', '2026-10-01', 523.0, 450.0, 587.0, 567.0, 487.0, 413.0, 493.0, 502.86),
+    ('SISWA-15', 'Muhammad Ilham Maulidin', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 499.0, 451.0, 545.0, 531.0, 502.5, 443.0, 410.0, 483.07),
+    ('SISWA-16', 'Muhammad Wahyu Pratama', 'Eksternal', 'TO 1', '2026-09-01', 481.0, 416.0, 532.0, 530.0, 547.0, 365.0, 501.0, 481.71),
+    ('SISWA-16', 'Muhammad Wahyu Pratama', 'Eksternal', 'TO 2', '2026-10-01', 495.0, 459.0, 568.0, 553.0, 594.5, 423.0, 452.0, 506.36),
+    ('SISWA-16', 'Muhammad Wahyu Pratama', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 580.0, 383.0, 535.0, 482.0, 511.5, 436.0, 400.0, 475.36),
+    ('SISWA-17', 'Rasyid Fazri Elfira', 'Eksternal', 'TO 1', '2026-09-01', 525.0, 480.0, 434.0, 521.0, 451.5, 595.0, 478.0, 497.79),
+    ('SISWA-17', 'Rasyid Fazri Elfira', 'Eksternal', 'TO 2', '2026-10-01', 437.0, 453.0, 520.0, 568.0, 523.5, 523.0, 558.0, 511.79),
+    ('SISWA-17', 'Rasyid Fazri Elfira', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 507.0, 472.0, 580.0, 564.0, 526.0, 508.0, 370.0, 503.86),
+    ('SISWA-18', 'Sholahuddin Al Ayyubi', 'Eksternal', 'TO 1', '2026-09-01', 540.0, 544.0, 523.0, 591.0, 493.0, 458.0, 493.0, 520.29),
+    ('SISWA-18', 'Sholahuddin Al Ayyubi', 'Eksternal', 'TO 2', '2026-10-01', 589.0, 465.0, 607.0, 594.0, 532.0, 514.0, 515.0, 545.14),
+    ('SISWA-18', 'Sholahuddin Al Ayyubi', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 571.0, 439.0, 598.0, 553.0, 565.5, 565.0, 463.0, 536.36),
+    ('SISWA-19', 'Varid Riadi', 'Eksternal', 'TO 1', '2026-09-01', 525.0, 479.0, 476.0, 405.0, 518.5, 466.0, 450.0, 474.21),
+    ('SISWA-19', 'Varid Riadi', 'Eksternal', 'TO 2', '2026-10-01', 496.0, 394.0, 524.0, 508.0, 601.0, 367.0, 425.0, 473.57),
+    ('SISWA-19', 'Varid Riadi', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 501.0, 432.0, 574.0, 458.0, 465.0, 534.0, 446.0, 487.14),
+    ('SISWA-20', 'Zainulislamiyah', 'Eksternal', 'TO 1', '2026-09-01', 481.0, 444.0, 529.0, 469.0, 535.0, 421.0, 417.0, 470.86),
+    ('SISWA-20', 'Zainulislamiyah', 'Eksternal', 'TO 2', '2026-10-01', 442.0, 499.0, 487.0, 466.0, 441.5, 520.0, 484.0, 477.07),
+    ('SISWA-20', 'Zainulislamiyah', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 438.0, 466.0, 497.0, 474.0, 525.0, 443.0, 461.0, 472.0),
+]
+
+# --- HELPER KEAMANAN & DATABASE ---
+def hash_password(password: str) -> str:
+    return hashlib.sha256(password.encode('utf-8')).hexdigest()
+
+def get_connection():
+    return sqlite3.connect("database_to.db", check_same_thread=False)
+
+def init_db():
+    with get_connection() as conn:
+        cursor = conn.cursor()
+
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS users (
+                email TEXT PRIMARY KEY,
+                password TEXT NOT NULL,
+                role TEXT CHECK(role IN ('admin', 'pelihat')) NOT NULL
+            )
+        ''')
+
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS nilai_to (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nis TEXT NOT NULL,
+                nama TEXT NOT NULL,
+                kategori TEXT CHECK(kategori IN ('Internal', 'Eksternal')) NOT NULL,
+                nama_to TEXT NOT NULL,
+                tanggal DATE NOT NULL,
+                utbk_pu REAL DEFAULT 0,
+                utbk_pk REAL DEFAULT 0,
+                utbk_ppu REAL DEFAULT 0,
+                utbk_pbm REAL DEFAULT 0,
+                utbk_lit_indo REAL DEFAULT 0,
+                utbk_lit_ing REAL DEFAULT 0,
+                utbk_pm REAL DEFAULT 0,
+                total_utbk REAL DEFAULT 0
+            )
+        ''')
+
+        cursor.execute("INSERT OR IGNORE INTO users VALUES (?, ?, 'admin')", ('fawwaz.i.azzaka', hash_password('admin123')))
+        cursor.execute("INSERT OR IGNORE INTO users VALUES (?, ?, 'pelihat')", ('pelihat@gmail.com', hash_password('user123')))
+
+        cursor.execute("SELECT COUNT(*) FROM nilai_to")
+        if cursor.fetchone()[0] == 0:
+            cursor.executemany('''
+                INSERT INTO nilai_to (
+                    nis, nama, kategori, nama_to, tanggal,
+                    utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', INITIAL_DATA_TO)
+
+        conn.commit()
+
+init_db()
+
+# --- MANAJEMEN SESI (DEFAULT: MODE PELIHAT TANPA LOGIN) ---
+if "logged_in" not in st.session_state:
+    st.session_state.logged_in = False
+    st.session_state.role = "pelihat"
+    st.session_state.email = "Pelihat (Publik)"
+
+def login(email_input, password_input):
+    email_clean = email_input.strip().lower()
+    hashed_input = hash_password(password_input)
+
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT role, password FROM users WHERE LOWER(email)=?", (email_clean,))
+        user = cursor.fetchone()
+
+    if user and (user[1] == hashed_input or user[1] == password_input):
+        st.session_state.logged_in = True
+        st.session_state.role = user[0]
+        st.session_state.email = email_clean
+        st.rerun()
+    else:
+        st.sidebar.error("❌ Email atau password salah!")
+
+def logout():
+    st.session_state.logged_in = False
+    st.session_state.role = "pelihat"
+    st.session_state.email = "Pelihat (Publik)"
+    st.rerun()
+
+# --- SIDEBAR: STATUS AKSES & LOGIN ADMIN OPSIONAL ---
+st.sidebar.markdown("## 🎓 Portal Evaluasi UTBK")
+if st.session_state.logged_in:
+    st.sidebar.success(f"👤 **{st.session_state.email}** (`{st.session_state.role.upper()}`)")
+    if st.sidebar.button("Logout 🚪", use_container_width=True):
+        logout()
+else:
+    st.sidebar.info("👁️ Mode: **Pelihat (Publik)**")
+    with st.sidebar.expander("🔐 Login Admin"):
+        with st.form("sidebar_login_form"):
+            email_input = st.text_input("Email / ID Admin", placeholder="fawwaz.i.azzaka")
+            pass_input = st.text_input("Password", type="password")
+            btn_login = st.form_submit_button("Masuk", use_container_width=True)
+            if btn_login:
+                if not email_input or not pass_input:
+                    st.warning("Isi Email dan Password.")
+                else:
+                    login(email_input, pass_input)
+
+st.sidebar.divider()
+
+if st.session_state.logged_in and st.session_state.role == "admin":
+    menu_options = [
+        "📊 Dashboard & Grafik Nilai",
+        "➕ Tambah Data TO (Admin)",
+        "✏️ Edit / Hapus Data TO (Admin)",
+        "👥 Kelola Akun User (Admin)"
+    ]
+else:
+    menu_options = ["📊 Dashboard & Grafik Nilai"]
+
+menu = st.sidebar.radio("Navigasi Utama", menu_options)
+
+# ==========================================
+# 1. DASHBOARD & GRAFIK PERKEMBANGAN (READ)
+# ==========================================
+if menu == "📊 Dashboard & Grafik Nilai":
+    st.markdown("""
+        <div class="dashboard-header">
+            <h1 class="dashboard-title">📈 Dashboard Rekap & Analisis Nilai Try Out UTBK</h1>
+            <p class="dashboard-subtitle">Visualisasi distribusi capaian skor skala 50, tren perkembangan 7 sub-tes UTBK, serta unduh laporan PDF.</p>
+        </div>
+    """, unsafe_allow_html=True)
+
+    with get_connection() as conn:
+        df = pd.read_sql_query("""
+            SELECT
+                id, nis, nama, kategori, nama_to, tanggal,
+                utbk_pu, utbk_pk, utbk_ppu, utbk_pbm,
+                utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
+            FROM nilai_to
+            ORDER BY tanggal ASC, id ASC
+        """, conn)
+
+    if df.empty:
+        st.warning("Belum ada data nilai TO yang tersimpan.")
+    else:
+        with st.container(border=True):
+            f_col1, f_col2, f_col3 = st.columns(3)
+            with f_col1:
+                kategori_opt = ["Semua"] + sorted(df['kategori'].unique().tolist())
+                sel_kategori = st.selectbox("Filter Kategori TO", kategori_opt)
+            with f_col2:
+                siswa_opt = ["Semua Siswa"] + sorted(df['nama'].unique().tolist())
+                sel_siswa = st.selectbox("Filter Nama Siswa", siswa_opt)
+            with f_col3:
+                nis_opt = ["Semua NIS"] + sorted(df['nis'].unique().tolist())
+                sel_nis = st.selectbox("Filter NIS", nis_opt)
+
+        filtered_df = df.copy()
+        if sel_kategori != "Semua":
+            filtered_df = filtered_df[filtered_df['kategori'] == sel_kategori]
+        if sel_siswa != "Semua Siswa":
+            filtered_df = filtered_df[filtered_df['nama'] == sel_siswa]
+        if sel_nis != "Semua NIS":
+            filtered_df = filtered_df[filtered_df['nis'] == sel_nis]
+
+        if filtered_df.empty:
+            st.info("Tidak ada data yang cocok dengan filter yang dipilih.")
+            st.stop()
+
+        urutan_to = filtered_df.sort_values(['tanggal', 'id'])['nama_to'].drop_duplicates().tolist()
+        show_labels = sel_siswa != "Semua Siswa"
+
+        utbk_labels = {
+            'utbk_pu': 'Penalaran Umum (PU)',
+            'utbk_pk': 'Penget. Kuantitatif (PK)',
+            'utbk_ppu': 'PPU',
+            'utbk_pbm': 'PBM',
+            'utbk_lit_indo': 'Literasi B. Indo',
+            'utbk_lit_ing': 'Literasi B. Ing',
+            'utbk_pm': 'Penalaran Math (PM)'
+        }
+
+        # --- PANEL EXPORT LAPORAN PDF UTBK ---
+        st.write("")
+        with st.container(border=True):
+            pdf_c1, pdf_c2, pdf_c3 = st.columns([2.2, 1.3, 1.5])
+            with pdf_c1:
+                st.markdown("##### 📄 Export Laporan Evaluasi UTBK (PDF)")
+                st.caption("Memuat diagram utama, rincian diagram & tabel sorotan 7 sub-tes UTBK, tabel skala 50, grafik tren UTBK, serta rekap peringkat lengkap.")
+            with pdf_c2:
+                sel_to_pdf = st.selectbox(
+                    "Cakupan Seri TO pada PDF",
+                    ["Semua TO"] + urutan_to,
+                    key="pdf_to_scope"
+                )
+            with pdf_c3:
+                st.write("")
+                current_pdf_key = f"{sel_kategori}|{sel_siswa}|{sel_nis}|{sel_to_pdf}|{len(filtered_df)}"
+                if st.button("🖨️ Susun Laporan PDF UTBK", use_container_width=True):
+                    with st.spinner("Menyusun diagram UTBK, rincian 7 sub-tes, dan tabel..."):
+                        pdf_bytes = generate_laporan_utbk_pdf(
+                            filtered_df=filtered_df,
+                            sel_kategori=sel_kategori,
+                            sel_siswa=sel_siswa,
+                            sel_nis=sel_nis,
+                            sel_to_fokus=sel_to_pdf,
+                            utbk_labels=utbk_labels
+                        )
+                        slug_nama = re.sub(r"[^a-zA-Z0-9]+", "_", sel_siswa.lower()).strip("_")
+                        st.session_state["ready_pdf_key"] = current_pdf_key
+                        st.session_state["ready_pdf_bytes"] = pdf_bytes
+                        st.session_state["ready_pdf_name"] = f"laporan_utbk_{slug_nama}_{date.today()}.pdf"
+
+                if (
+                    "ready_pdf_bytes" in st.session_state
+                    and st.session_state.get("ready_pdf_key") == current_pdf_key
+                ):
+                    st.download_button(
+                        label="⬇️ Unduh Laporan PDF UTBK (.pdf)",
+                        data=st.session_state["ready_pdf_bytes"],
+                        file_name=st.session_state["ready_pdf_name"],
+                        mime="application/pdf",
+                        type="primary",
+                        use_container_width=True
+                    )
+
+        st.write("")
+        tab_diagram, tab_utbk, tab_data = st.tabs([
+            "🎯 Diagram",
+            "📊 Grafik Perkembangan UTBK",
+            "📋 Tabel Data Lengkap"
+        ])
+
+        # --- TAB 1: DIAGRAM ---
+        with tab_diagram:
+            st.write("")
+            opsi_subtes_pie = {
+                "Total / Rata-rata UTBK": "total_utbk",
+                **{v: k for k, v in utbk_labels.items()}
+            }
+
+            pc1, pc2 = st.columns(2)
+            with pc1:
+                sel_to_pie = st.selectbox("Filter Seri TO", ["Semua TO"] + urutan_to, key="pie_to_filter")
+            with pc2:
+                mode_tampilan_pie = st.selectbox(
+                    "Pilih Sub-tes / Mode Tampilan",
+                    ["Semua Sub-tes UTBK (Grid 7 Sub-tes)"] + list(opsi_subtes_pie.keys()),
+                    key="pie_subtest_filter"
+                )
+
+            df_capai = filtered_df.copy()
+            if sel_to_pie != "Semua TO":
+                df_capai = df_capai[df_capai['nama_to'] == sel_to_pie]
+
+            if df_capai.empty:
+                st.info("Tidak ada data pada seri TO yang dipilih.")
+            else:
+                if mode_tampilan_pie == "Semua Sub-tes UTBK (Grid 7 Sub-tes)":
+                    with st.container(border=True):
+                        st.markdown(
+                            f"""
+                            <div style="
+                                background: linear-gradient(90deg, #E0F2FE 0%, #ECFDF5 60%, #F8FAFC 100%);
+                                border-left: 4px solid #0284C7;
+                                padding: 12px 18px;
+                                border-radius: 10px;
+                                margin-bottom: 14px;
+                            ">
+                                <span style="font-size: 1.15rem; font-weight: 700; color: #0F172A;">🌟 Sorotan Utama: Distribusi Rata-rata Skor UTBK</span><br>
+                                <span style="font-size: 0.86rem; color: #475569;">
+                                    Seri Aktif: <b style="color:#0F172A;">{sel_to_pie}</b> &bull; Sampel: <b style="color:#0F172A;">{len(df_capai)} record</b> &bull; Interval Skala 50
+                                </span>
+                            </div>
+                            """,
+                            unsafe_allow_html=True
+                        )
+
+                        mean_utbk = df_capai['total_utbk'].mean()
+                        max_utbk = df_capai['total_utbk'].max()
+                        median_utbk = df_capai['total_utbk'].median()
+                        best_row = df_capai.loc[df_capai['total_utbk'].idxmax()]
+
+                        counts_avg = susun_data_pie_dengan_siswa(df_capai, 'total_utbk')
+                        active_avg = counts_avg[counts_avg['Jumlah'] > 0]
+
+                        col_hero_chart, col_hero_side = st.columns([1.35, 1])
+
+                        with col_hero_chart:
+                            fig_hero_avg = px.pie(
+                                active_avg,
+                                names='Kategori Skor',
+                                values='Jumlah',
+                                hole=0.52,
+                                color='Kategori Skor',
+                                color_discrete_map=WARNA_KATEGORI,
+                                category_orders={'Kategori Skor': URUTAN_KATEGORI},
+                                custom_data=['Daftar Siswa'],
+                                title=f"Proporsi Capaian Rata-rata UTBK ({sel_to_pie})"
+                            )
+                            fig_hero_avg.update_traces(
+                                textposition='inside',
+                                textinfo='percent+value',
+                                pull=[0.035 if i == 0 else 0 for i in range(len(active_avg))],
+                                hovertemplate=(
+                                    "<b>Rentang Rata-rata:</b> %{label}<br>"
+                                    "<b>Jumlah:</b> %{value} data (%{percent})<br>"
+                                    "<b>Siswa:</b>%{customdata[0]}<extra></extra>"
+                                )
+                            )
+                            fig_hero_avg.update_layout(
+                                margin=dict(t=48, b=16, l=12, r=12),
+                                annotations=[
+                                    dict(
+                                        text=f"<span style='font-size:13px; color:#64748B;'>Rata-rata</span><br><b style='font-size:24px; color:#0F172A;'>{mean_utbk:.2f}</b>",
+                                        x=0.5,
+                                        y=0.5,
+                                        showarrow=False
+                                    )
+                                ]
+                            )
+                            fig_hero_avg = terapkan_gaya_plotly(fig_hero_avg, height=450, is_pie=True)
+                            st.plotly_chart(fig_hero_avg, use_container_width=True)
+
+                        with col_hero_side:
+                            st.markdown("##### 📌 Statistik Utama")
+                            k1, k2, k3 = st.columns(3)
+                            with k1:
+                                st.markdown(f"""
+                                    <div class="kpi-card">
+                                        <div class="kpi-label">Rata-rata</div>
+                                        <div class="kpi-value" style="color:#0284C7;">{mean_utbk:.2f}</div>
+                                        <div class="kpi-sub" style="color:#64748B;">Skor Mean</div>
+                                    </div>
+                                """, unsafe_allow_html=True)
+                            with k2:
+                                st.markdown(f"""
+                                    <div class="kpi-card">
+                                        <div class="kpi-label">Tertinggi</div>
+                                        <div class="kpi-value" style="color:#059669;">{max_utbk:.2f}</div>
+                                        <div class="kpi-sub">✨ {best_row['nama'].split()[0]}</div>
+                                    </div>
+                                """, unsafe_allow_html=True)
+                            with k3:
+                                st.markdown(f"""
+                                    <div class="kpi-card">
+                                        <div class="kpi-label">Median</div>
+                                        <div class="kpi-value" style="color:#6366F1;">{median_utbk:.2f}</div>
+                                        <div class="kpi-sub" style="color:#64748B;">Nilai Tengah</div>
+                                    </div>
+                                """, unsafe_allow_html=True)
+
+                            st.write("")
+                            st.markdown("##### ✨ Sorotan Capaian Rata-rata UTBK")
+                            sorotan_avg_df = buat_tabel_sorotan(df_capai, 'total_utbk')
+                            render_tabel_tanpa_garis(
+                                sorotan_avg_df,
+                                height=225,
+                                right_cols=['Skor'],
+                                accent_cols=['Skor'],
+                                muted_cols=['No.', 'Seri TO']
+                            )
+
+                    st.divider()
+                    st.markdown(f"#### 🧩 Rincian Diagram 7 Sub-tes UTBK (Skala 50) — `{sel_to_pie}`")
+
+                    subtest_items = list(utbk_labels.items())
+                    for i in range(0, len(subtest_items), 3):
+                        cols = st.columns(3)
+                        for j in range(3):
+                            if i + j < len(subtest_items):
+                                col_db, label_sub = subtest_items[i + j]
+                                counts_df = susun_data_pie_dengan_siswa(df_capai, col_db)
+                                active_counts = counts_df[counts_df['Jumlah'] > 0]
+                                mean_sub = df_capai[col_db].mean()
+
+                                with cols[j]:
+                                    with st.container(border=True):
+                                        st.markdown("<span class='subtest-badge'>Sub-tes UTBK</span>", unsafe_allow_html=True)
+                                        fig_pie = px.pie(
+                                            active_counts,
+                                            names='Kategori Skor',
+                                            values='Jumlah',
+                                            hole=0.45,
+                                            color='Kategori Skor',
+                                            color_discrete_map=WARNA_KATEGORI,
+                                            category_orders={'Kategori Skor': URUTAN_KATEGORI},
+                                            custom_data=['Daftar Siswa'],
+                                            title=label_sub
+                                        )
+                                        fig_pie.update_traces(
+                                            textposition='inside',
+                                            textinfo='percent+value',
+                                            hovertemplate=(
+                                                "<b>Rentang:</b> %{label}<br>"
+                                                "<b>Jumlah:</b> %{value} data (%{percent})<br>"
+                                                "<b>Siswa:</b>%{customdata[0]}<extra></extra>"
+                                            )
+                                        )
+                                        fig_pie.update_layout(
+                                            margin=dict(t=42, b=10, l=8, r=8),
+                                            annotations=[
+                                                dict(
+                                                    text=f"<span style='font-size:10px; color:#64748B;'>Mean</span><br><b style='font-size:15px; color:#0F172A;'>{mean_sub:.1f}</b>",
+                                                    x=0.5,
+                                                    y=0.5,
+                                                    showarrow=False
+                                                )
+                                            ]
+                                        )
+                                        fig_pie = terapkan_gaya_plotly(fig_pie, height=315, is_pie=True)
+                                        st.plotly_chart(fig_pie, use_container_width=True)
+
+                                        st.markdown(f"**✨ Sorotan Capaian {label_sub}**")
+                                        sorotan_df = buat_tabel_sorotan(df_capai, col_db)
+                                        render_tabel_tanpa_garis(
+                                            sorotan_df,
+                                            height=220,
+                                            right_cols=['Skor'],
+                                            accent_cols=['Skor'],
+                                            muted_cols=['No.', 'Seri TO']
+                                        )
+
+                    st.divider()
+                    with st.container(border=True):
+                        st.markdown("##### 📊 Tabel Ringkasan Ketercapaian Skala 50 (Rata-rata & Sub-tes)")
+                        rekap_rows = []
+                        ringkasan_items = [("total_utbk", "⭐ Rata-rata / Total UTBK")] + list(utbk_labels.items())
+                        for col_db, label_sub in ringkasan_items:
+                            s_kat = df_capai[col_db].apply(kategorikan_skor)
+                            vc = s_kat.value_counts()
+                            row_dict = {"Kategori / Sub-tes": label_sub}
+                            for kat in URUTAN_KATEGORI:
+                                jml = int(vc.get(kat, 0))
+                                pct = (jml / len(df_capai) * 100) if len(df_capai) > 0 else 0
+                                row_dict[kat] = f"{jml} ({pct:.1f}%)"
+                            rekap_rows.append(row_dict)
+                        render_tabel_tanpa_garis(
+                            pd.DataFrame(rekap_rows),
+                            right_cols=URUTAN_KATEGORI
+                        )
+
+                    st.divider()
+                    st.subheader("📋 Daftar Capaian Skor Siswa (Rata-rata & per Sub-tes)")
+
+                    st.markdown("**🌟 Rekap Utama: Rata-rata / Total Skor UTBK**")
+                    df_rekap_avg = buat_tabel_rekap_subtes(df_capai, 'total_utbk')
+                    render_tabel_tanpa_garis(
+                        df_rekap_avg,
+                        height=340,
+                        right_cols=['Skor'],
+                        accent_cols=['Skor'],
+                        muted_cols=['No.', 'Seri TO']
+                    )
+
+                    st.write("")
+                    st.markdown("##### 📝 Rekapitulasi per Sub-tes UTBK")
+                    for i in range(0, len(subtest_items), 3):
+                        cols_rekap = st.columns(3)
+                        for j in range(3):
+                            if i + j < len(subtest_items):
+                                col_db, label_sub = subtest_items[i + j]
+                                with cols_rekap[j]:
+                                    st.markdown(f"**📝 Rekap {label_sub}**")
+                                    df_rekap_sub = buat_tabel_rekap_subtes(df_capai, col_db)
+                                    render_tabel_tanpa_garis(
+                                        df_rekap_sub,
+                                        height=360,
+                                        right_cols=['Skor'],
+                                        accent_cols=['Skor'],
+                                        muted_cols=['No.', 'Seri TO']
+                                    )
+                        st.write("")
+
+                else:
+                    col_db = opsi_subtes_pie[mode_tampilan_pie]
+                    counts_df = susun_data_pie_dengan_siswa(df_capai, col_db)
+                    total_n = counts_df['Jumlah'].sum()
+                    counts_df['Persentase (%)'] = (counts_df['Jumlah'] / total_n * 100).round(2) if total_n > 0 else 0.0
+                    mean_single = df_capai[col_db].mean()
+
+                    with st.container(border=True):
+                        col_p1, col_p2 = st.columns([3, 2])
+                        with col_p1:
+                            fig_pie_single = px.pie(
+                                counts_df[counts_df['Jumlah'] > 0],
+                                names='Kategori Skor',
+                                values='Jumlah',
+                                hole=0.48,
+                                color='Kategori Skor',
+                                color_discrete_map=WARNA_KATEGORI,
+                                category_orders={'Kategori Skor': URUTAN_KATEGORI},
+                                custom_data=['Daftar Siswa'],
+                                title=f"Distribusi Skala 50: {mode_tampilan_pie} ({sel_to_pie})"
+                            )
+                            fig_pie_single.update_traces(
+                                textposition='inside',
+                                textinfo='percent+label',
+                                hovertemplate=(
+                                    "<b>Rentang:</b> %{label}<br>"
+                                    "<b>Jumlah:</b> %{value} data (%{percent})<br>"
+                                    "<b>Siswa:</b>%{customdata[0]}<extra></extra>"
+                                )
+                            )
+                            fig_pie_single.update_layout(
+                                annotations=[
+                                    dict(
+                                        text=f"<span style='font-size:12px; color:#64748B;'>Rata-rata</span><br><b style='font-size:20px; color:#0F172A;'>{mean_single:.2f}</b>",
+                                        x=0.5,
+                                        y=0.5,
+                                        showarrow=False
+                                    )
+                                ]
+                            )
+                            fig_pie_single = terapkan_gaya_plotly(fig_pie_single, height=460, is_pie=True)
+                            st.plotly_chart(fig_pie_single, use_container_width=True)
+
+                        with col_p2:
+                            st.markdown(f"##### Rincian Skala 50 ({mode_tampilan_pie})")
+                            render_tabel_tanpa_garis(
+                                counts_df[['Kategori Skor', 'Jumlah', 'Persentase (%)']],
+                                right_cols=['Jumlah', 'Persentase (%)'],
+                                accent_cols=['Jumlah']
+                            )
+
+                            st.write("")
+                            st.markdown(f"##### ✨ Sorotan Capaian {mode_tampilan_pie}")
+                            sorotan_df = buat_tabel_sorotan(df_capai, col_db)
+                            render_tabel_tanpa_garis(
+                                sorotan_df,
+                                right_cols=['Skor'],
+                                accent_cols=['Skor'],
+                                muted_cols=['No.', 'Seri TO']
+                            )
+
+                    st.divider()
+                    st.subheader(f"📋 Daftar Capaian Skor Siswa — {mode_tampilan_pie}")
+                    df_rekap_single = buat_tabel_rekap_subtes(df_capai, col_db)
+                    render_tabel_tanpa_garis(
+                        df_rekap_single,
+                        height=420,
+                        right_cols=['Skor'],
+                        accent_cols=['Skor'],
+                        muted_cols=['No.', 'Seri TO']
+                    )
+
+        # --- TAB 2: GRAFIK UTBK ---
+        with tab_utbk:
+            st.write("")
+            with st.container(border=True):
+                st.subheader("📈 Tren Rata-Rata / Total Skor UTBK")
+                fig_total = px.line(
+                    filtered_df,
+                    x='nama_to',
+                    y='total_utbk',
+                    color='nama' if sel_siswa == "Semua Siswa" else None,
+                    color_discrete_sequence=PALET_GARIS_HARMONIS,
+                    text='total_utbk' if show_labels else None,
+                    markers=True,
+                    hover_data=['tanggal', 'nama', 'nis'],
+                    category_orders={'nama_to': urutan_to}
+                )
+                if show_labels:
+                    fig_total.update_traces(textposition="top center")
+                fig_total.update_layout(xaxis_title="Pelaksanaan TO", yaxis_title="Total Skor UTBK")
+                fig_total = terapkan_gaya_plotly(fig_total, height=420, is_pie=False)
+                st.plotly_chart(fig_total, use_container_width=True)
+
+            st.write("")
+            with st.container(border=True):
+                st.subheader("🧩 Breakdown Perkembangan per Sub-tes UTBK")
+                df_utbk_melted = filtered_df.melt(
+                    id_vars=['tanggal', 'nama_to', 'nama', 'nis'],
+                    value_vars=SUB_UTBK_COLS,
+                    var_name='Subtest UTBK',
+                    value_name='Skor'
+                )
+                df_utbk_melted['Subtest UTBK'] = df_utbk_melted['Subtest UTBK'].map(utbk_labels)
+
+                fig_utbk_sub = px.line(
+                    df_utbk_melted,
+                    x='nama_to',
+                    y='Skor',
+                    color='Subtest UTBK',
+                    color_discrete_sequence=PALET_GARIS_HARMONIS,
+                    line_group='nama',
+                    text='Skor' if show_labels else None,
+                    markers=True,
+                    hover_data=['tanggal', 'nama'],
+                    category_orders={'nama_to': urutan_to}
+                )
+                if show_labels:
+                    fig_utbk_sub.update_traces(textposition="top center")
+                fig_utbk_sub.update_layout(xaxis_title="Pelaksanaan TO", yaxis_title="Skor Sub-tes", hovermode="x unified")
+                fig_utbk_sub = terapkan_gaya_plotly(fig_utbk_sub, height=430, is_pie=False)
+                st.plotly_chart(fig_utbk_sub, use_container_width=True)
+
+        # --- TAB 3: TABEL DATA LENGKAP ---
+        with tab_data:
+            st.write("")
+            with st.container(border=True):
+                st.subheader("📋 Data Mentah Rekapitulasi UTBK")
+                render_tabel_tanpa_garis(
+                    filtered_df,
+                    height=500,
+                    accent_cols=['total_utbk'],
+                    muted_cols=['id', 'nis', 'tanggal']
+                )
+
+                st.write("")
+                csv = filtered_df.to_csv(index=False).encode('utf-8')
+                st.download_button(
+                    label="📥 Download Rekap Data (CSV)",
+                    data=csv,
+                    file_name=f"rekap_nilai_utbk_{date.today()}.csv",
+                    mime='text/csv'
+                )
+
+# ==========================================
+# 2. TAMBAH DATA (SATUAN & IMPORT SPREADSHEET - ADMIN ONLY)
+# ==========================================
+elif menu == "➕ Tambah Data TO (Admin)":
+    st.title("➕ Input Nilai Try Out UTBK (Admin)")
+
+    tab_import, tab_manual = st.tabs([
+        "📥 Import Excel / CSV / Google Sheets",
+        "✍️ Input Manual (Satuan)"
+    ])
+
+    with tab_import:
+        st.write("")
+        with st.container(border=True):
+            st.subheader("1️⃣ Unduh Template Spreadsheet")
+            st.caption("Gunakan template berikut agar nama kolom otomatis dikenali sistem. Kolom `total_utbk` boleh diisi `0` untuk dihitung otomatis dari rata-rata 7 sub-tes UTBK.")
+
+            df_tmpl = buat_template_df()
+            dl_col1, dl_col2, _ = st.columns([1, 1, 2])
+
+            with dl_col1:
+                try:
+                    buffer_xlsx = io.BytesIO()
+                    with pd.ExcelWriter(buffer_xlsx, engine="openpyxl") as writer:
+                        df_tmpl.to_excel(writer, index=False, sheet_name="Template_Nilai_UTBK")
+                    st.download_button(
+                        label="📗 Download Template Excel (.xlsx)",
+                        data=buffer_xlsx.getvalue(),
+                        file_name="template_input_nilai_utbk.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        use_container_width=True
+                    )
+                except ImportError:
+                    st.warning("Instal `openpyxl` (`pip install openpyxl`) untuk unduh `.xlsx`.")
+
+            with dl_col2:
+                st.download_button(
+                    label="📄 Download Template CSV (.csv)",
+                    data=df_tmpl.to_csv(index=False).encode("utf-8"),
+                    file_name="template_input_nilai_utbk.csv",
+                    mime="text/csv",
+                    use_container_width=True
+                )
+
+        st.write("")
+        with st.container(border=True):
+            st.subheader("2️⃣ Pilih Sumber Data Spreadsheet")
+            sumber_import = st.radio(
+                "Sumber File",
+                ["📂 Upload File Excel (.xlsx / .xls) atau CSV", "🔗 Tautan Google Sheets (Publik / View Link)"],
+                horizontal=True,
+                key="add_import_source"
+            )
+
+            df_mentah_import = None
+
+            if sumber_import == "📂 Upload File Excel (.xlsx / .xls) atau CSV":
+                uploaded_file = st.file_uploader(
+                    "Pilih file nilai siswa",
+                    type=["xlsx", "xls", "csv"],
+                    help="Mendukung format Microsoft Excel (.xlsx, .xls) maupun CSV (.csv).",
+                    key="add_file_uploader"
+                )
+                if uploaded_file is not None:
+                    try:
+                        nama_file = uploaded_file.name.lower()
+                        if nama_file.endswith(".csv"):
+                            df_mentah_import = pd.read_csv(uploaded_file)
+                        else:
+                            excel_file = pd.ExcelFile(uploaded_file)
+                            sheet_terpilih = excel_file.sheet_names[0]
+                            if len(excel_file.sheet_names) > 1:
+                                sheet_terpilih = st.selectbox("Pilih Nama Sheet Excel", excel_file.sheet_names, key="add_sheet_sel")
+                            df_mentah_import = pd.read_excel(excel_file, sheet_name=sheet_terpilih)
+                    except ImportError:
+                        st.error("Library `openpyxl` belum terpasang. Jalankan `pip install openpyxl` di terminal.")
+                    except Exception as e:
+                        st.error(f"Gagal membaca file: {e}")
+
+            else:
+                gsheet_url = st.text_input(
+                    "Tempel Tautan Google Sheets",
+                    placeholder="https://docs.google.com/spreadsheets/d/1ABCdEfGhIjKlMnOpQrStUvWxYz/edit#gid=0",
+                    key="add_gsheet_url"
+                )
+                st.caption("Pastikan pengaturan berbagi Google Sheets diatur ke **Siapa saja yang memiliki link dapat melihat (Viewer)**.")
+                if gsheet_url.strip():
+                    export_csv_url = konversi_url_google_sheets(gsheet_url)
+                    if not export_csv_url:
+                        st.error("Format tautan Google Sheets tidak valid. Pastikan menyalin URL lengkap dari browser.")
+                    else:
+                        try:
+                            df_mentah_import = pd.read_csv(export_csv_url)
+                        except Exception as e:
+                            st.error(f"Tidak dapat mengakses Google Sheets. Periksa izin berbagi tautan. Detail: {e}")
+
+            if df_mentah_import is not None:
+                df_siap, err_msg = proses_dataframe_import(df_mentah_import, pertahankan_id=False)
+                if err_msg:
+                    st.error(f"❌ {err_msg}")
+                else:
+                    st.success(f"✅ Berhasil memvalidasi **{len(df_siap)} baris data** siap disimpan.")
+                    st.markdown("##### 👀 Pratinjau Data Sebelum Disimpan")
+                    render_tabel_tanpa_garis(
+                        df_siap,
+                        height=340,
+                        accent_cols=["total_utbk"],
+                        muted_cols=["nis", "tanggal"]
+                    )
+
+                    st.write("")
+                    mode_simpan = st.radio(
+                        "Pengaturan Duplikasi Data",
+                        [
+                            "Perbarui jika NIS + Seri TO sudah ada (Upsert)",
+                            "Tambahkan semua baris sebagai record baru"
+                        ],
+                        horizontal=True,
+                        key="add_dup_mode"
+                    )
+
+                    if st.button("💾 Simpan Semua Data ke Database", type="primary", use_container_width=True):
+                        jml_baru, jml_ubah = simpan_batch_nilai_to(df_siap, mode_simpan)
+                        st.success(
+                            f"🎉 Proses selesai! **{jml_baru} data baru** ditambahkan dan **{jml_ubah} data lama** diperbarui."
+                        )
+
+    with tab_manual:
+        st.write("")
+        with st.container(border=True):
+            with st.form("form_tambah_nilai"):
+                st.subheader("📌 Informasi Siswa & TO")
+                c1, c2, c3, c4 = st.columns(4)
+                with c1:
+                    nis = st.text_input("NIS Siswa", placeholder="Contoh: SISWA-21")
+                with c2:
+                    nama = st.text_input("Nama Siswa", placeholder="Contoh: Budi Santoso")
+                with c3:
+                    kategori = st.selectbox("Kategori TO", ["Internal", "Eksternal"])
+                with c4:
+                    nama_to = st.text_input("Nama/Seri TO", placeholder="Contoh: TO 4")
+
+                tanggal = st.date_input("Tanggal Pelaksanaan", value=date.today())
+
+                st.divider()
+                st.subheader("🎯 Nilai Sub-tes UTBK")
+                ut1, ut2, ut3, ut4 = st.columns(4)
+                with ut1:
+                    utbk_pu = st.number_input("Penalaran Umum (PU)", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+                    utbk_lit_indo = st.number_input("Literasi B. Indonesia", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+                with ut2:
+                    utbk_pk = st.number_input("Pengetahuan Kuantitatif (PK)", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+                    utbk_lit_ing = st.number_input("Literasi B. Inggris", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+                with ut3:
+                    utbk_ppu = st.number_input("PPU", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+                    utbk_pm = st.number_input("Penalaran Matematika (PM)", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+                with ut4:
+                    utbk_pbm = st.number_input("PBM", min_value=0.0, max_value=1000.0, value=0.0, step=1.0)
+                    manual_total_utbk = st.number_input(
+                        "Total / Rata-rata UTBK (Isi 0 untuk hitung otomatis)",
+                        min_value=0.0, max_value=1000.0, value=0.0, step=0.01
+                    )
+
+                submitted = st.form_submit_button("Simpan Data Nilai", use_container_width=True)
+                if submitted:
+                    if not nis.strip() or not nama.strip() or not nama_to.strip():
+                        st.error("Mohon lengkapi NIS, Nama Siswa, dan Nama TO!")
+                    else:
+                        if manual_total_utbk == 0.0:
+                            final_total_utbk = round((utbk_pu + utbk_pk + utbk_ppu + utbk_pbm + utbk_lit_indo + utbk_lit_ing + utbk_pm) / 7.0, 2)
+                        else:
+                            final_total_utbk = manual_total_utbk
+
+                        with get_connection() as conn:
+                            cursor = conn.cursor()
+                            cursor.execute('''
+                                INSERT INTO nilai_to (
+                                    nis, nama, kategori, nama_to, tanggal,
+                                    utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            ''', (
+                                nis.strip(), nama.strip(), kategori, nama_to.strip(), str(tanggal),
+                                utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, final_total_utbk
+                            ))
+                            conn.commit()
+                        st.success(f"✅ Data nilai TO '{nama_to}' untuk {nama} berhasil disimpan! (Skor UTBK: {final_total_utbk})")
+
+# ==========================================
+# 3. EDIT & HAPUS BANYAK DATA TO SEKALIGUS (BULK UPDATE/DELETE - ADMIN ONLY)
+# ==========================================
+elif menu == "✏️ Edit / Hapus Data TO (Admin)":
+    st.title("✏️ Edit & Hapus Data TO (Admin)")
+
+    with get_connection() as conn:
+        df_edit = pd.read_sql_query("""
+            SELECT
+                id, nis, nama, kategori, nama_to, tanggal,
+                utbk_pu, utbk_pk, utbk_ppu, utbk_pbm,
+                utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
+            FROM nilai_to
+            ORDER BY id DESC
+        """, conn)
+
+    if df_edit.empty:
+        st.info("Belum ada data nilai untuk dikelola.")
+    else:
+        df_edit["id"] = df_edit["id"].astype("int64")
+        for col_str in ["nis", "nama", "kategori", "nama_to", "tanggal"]:
+            df_edit[col_str] = df_edit[col_str].fillna("-").astype(str)
+
+        kolom_numerik_edit = SUB_UTBK_COLS + ["total_utbk"]
+        for col_num in kolom_numerik_edit:
+            df_edit[col_num] = pd.to_numeric(df_edit[col_num], errors="coerce").fillna(0.0).astype("float64")
+
+        # --- PANEL FILTER CEPAT ---
+        with st.container(border=True):
+            st.markdown("##### 🔍 Filter Data yang Akan Diedit / Dihapus")
+            fc1, fc2, fc3 = st.columns(3)
+            with fc1:
+                opsi_to_edit = ["Semua Seri TO"] + sorted(df_edit["nama_to"].unique().tolist())
+                filter_to_edit = st.selectbox("Filter Seri TO", opsi_to_edit, key="bulk_filter_to")
+            with fc2:
+                opsi_kat_edit = ["Semua Kategori"] + sorted(df_edit["kategori"].unique().tolist())
+                filter_kat_edit = st.selectbox("Filter Kategori TO", opsi_kat_edit, key="bulk_filter_kat")
+            with fc3:
+                cari_siswa_edit = st.text_input(
+                    "Cari Nama / NIS Siswa",
+                    placeholder="Ketik sebagian nama atau NIS...",
+                    key="bulk_search_siswa"
+                )
+
+        df_filtered_edit = df_edit.copy()
+        if filter_to_edit != "Semua Seri TO":
+            df_filtered_edit = df_filtered_edit[df_filtered_edit["nama_to"] == filter_to_edit]
+        if filter_kat_edit != "Semua Kategori":
+            df_filtered_edit = df_filtered_edit[df_filtered_edit["kategori"] == filter_kat_edit]
+        if cari_siswa_edit.strip():
+            kw = cari_siswa_edit.strip().lower()
+            mask_kw = (
+                df_filtered_edit["nama"].str.lower().str.contains(kw, na=False)
+                | df_filtered_edit["nis"].str.lower().str.contains(kw, na=False)
+            )
+            df_filtered_edit = df_filtered_edit[mask_kw]
+
+        st.caption(f"Menampilkan **{len(df_filtered_edit)}** dari **{len(df_edit)}** total record di database.")
+
+        tab_edit_link, tab_bulk_edit, tab_bulk_delete = st.tabs([
+            "🔗 Update / Edit via Link Google Sheets, Excel, atau CSV",
+            "✏️ Edit Langsung di Tabel (Interaktif)",
+            "🗑️ Hapus Banyak Data Sekaligus (Bulk Delete)"
+        ])
+
+        # ==========================================
+        # TAB 1: UPDATE / EDIT VIA LINK GOOGLE SHEETS, EXCEL, ATAU CSV
+        # ==========================================
+        with tab_edit_link:
+            st.write("")
+            with st.container(border=True):
+                st.subheader("1️⃣ Unduh Data Saat Ini untuk Diedit di Google Sheets / Excel")
+                st.caption(
+                    "Unduh data di bawah ini (lengkap dengan kolom `id`), unggah/tempel ke **Google Sheets**, ubah nilai atau data siswa yang diperlukan, "
+                    "lalu tempel **tautan Google Sheets** pada langkah ke-2. Pertahankan kolom `id` agar perubahan NIS, Nama, maupun Seri TO tetap akurat."
+                )
+
+                df_export_edit = df_filtered_edit.sort_values("id", ascending=True).reset_index(drop=True)
+                exp_c1, exp_c2, _ = st.columns([1.2, 1.2, 2.0])
+                with exp_c1:
+                    try:
+                        buf_edit_xlsx = io.BytesIO()
+                        with pd.ExcelWriter(buf_edit_xlsx, engine="openpyxl") as writer:
+                            df_export_edit.to_excel(writer, index=False, sheet_name="Edit_Nilai_UTBK")
+                        st.download_button(
+                            label=f"📗 Download Data Edit Excel ({len(df_export_edit)} Baris)",
+                            data=buf_edit_xlsx.getvalue(),
+                            file_name=f"data_edit_utbk_{date.today()}.xlsx",
+                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            use_container_width=True
+                        )
+                    except ImportError:
+                        st.warning("Instal `openpyxl` (`pip install openpyxl`) untuk unduh `.xlsx`.")
+
+                with exp_c2:
+                    st.download_button(
+                        label=f"📄 Download Data Edit CSV ({len(df_export_edit)} Baris)",
+                        data=df_export_edit.to_csv(index=False).encode("utf-8"),
+                        file_name=f"data_edit_utbk_{date.today()}.csv",
+                        mime="text/csv",
+                        use_container_width=True
+                    )
+
+            st.write("")
+            with st.container(border=True):
+                st.subheader("2️⃣ Muat Perubahan dari Tautan Google Sheets / File")
+                sumber_update = st.radio(
+                    "Sumber Perubahan Data",
+                    ["🔗 Tautan Google Sheets (Publik / View Link)", "📂 Upload File Excel (.xlsx / .xls) atau CSV"],
+                    horizontal=True,
+                    key="edit_import_source"
+                )
+
+                df_mentah_update = None
+
+                if sumber_update == "🔗 Tautan Google Sheets (Publik / View Link)":
+                    gsheet_edit_url = st.text_input(
+                        "Tempel Tautan Google Sheets yang Sudah Diedit",
+                        placeholder="https://docs.google.com/spreadsheets/d/1ABCdEfGhIjKlMnOpQrStUvWxYz/edit#gid=0",
+                        key="edit_gsheet_url"
+                    )
+                    st.caption("Pastikan pengaturan berbagi Google Sheets diatur ke **Siapa saja yang memiliki link dapat melihat (Viewer)**.")
+                    if gsheet_edit_url.strip():
+                        export_csv_edit_url = konversi_url_google_sheets(gsheet_edit_url)
+                        if not export_csv_edit_url:
+                            st.error("Format tautan Google Sheets tidak valid. Pastikan menyalin URL lengkap dari browser.")
+                        else:
+                            try:
+                                df_mentah_update = pd.read_csv(export_csv_edit_url)
+                            except Exception as e:
+                                st.error(f"Tidak dapat mengakses Google Sheets. Periksa izin berbagi tautan. Detail: {e}")
+                else:
+                    uploaded_edit_file = st.file_uploader(
+                        "Pilih file Excel / CSV yang sudah diedit",
+                        type=["xlsx", "xls", "csv"],
+                        key="edit_file_uploader"
+                    )
+                    if uploaded_edit_file is not None:
+                        try:
+                            nama_f = uploaded_edit_file.name.lower()
+                            if nama_f.endswith(".csv"):
+                                df_mentah_update = pd.read_csv(uploaded_edit_file)
+                            else:
+                                xl_edit = pd.ExcelFile(uploaded_edit_file)
+                                sheet_edit = xl_edit.sheet_names[0]
+                                if len(xl_edit.sheet_names) > 1:
+                                    sheet_edit = st.selectbox("Pilih Nama Sheet Excel", xl_edit.sheet_names, key="edit_sheet_sel")
+                                df_mentah_update = pd.read_excel(xl_edit, sheet_name=sheet_edit)
+                        except ImportError:
+                            st.error("Library `openpyxl` belum terpasang. Jalankan `pip install openpyxl` di terminal.")
+                        except Exception as e:
+                            st.error(f"Gagal membaca file: {e}")
+
+                if df_mentah_update is not None:
+                    df_siap_upd, err_upd = proses_dataframe_import(df_mentah_update, pertahankan_id=True)
+                    if err_upd:
+                        st.error(f"❌ {err_upd}")
+                    else:
+                        auto_recalc_link = st.checkbox(
+                            "Hitung ulang `total_utbk` otomatis dari rata-rata 7 sub-tes jika skor sub-tes diubah",
+                            value=True,
+                            key="edit_link_auto_recalc"
+                        )
+
+                        df_diff, list_upd, list_ins = analisis_perubahan_spreadsheet(
+                            df_siap=df_siap_upd,
+                            df_db=df_edit,
+                            auto_recalc_utbk=auto_recalc_link
+                        )
+
+                        jml_tetap = int((df_diff["Status"] == "Tetap (Tidak Berubah)").sum())
+
+                        m1, m2, m3 = st.columns(3)
+                        with m1:
+                            st.markdown(f"""
+                                <div class="kpi-card">
+                                    <div class="kpi-label">Akan Diperbarui</div>
+                                    <div class="kpi-value" style="color:#0284C7;">{len(list_upd)} baris</div>
+                                    <div class="kpi-sub">Data cocok & mengalami perubahan</div>
+                                </div>
+                            """, unsafe_allow_html=True)
+                        with m2:
+                            st.markdown(f"""
+                                <div class="kpi-card">
+                                    <div class="kpi-label">Tidak Berubah</div>
+                                    <div class="kpi-value" style="color:#64748B;">{jml_tetap} baris</div>
+                                    <div class="kpi-sub" style="color:#64748B;">Identik dengan database</div>
+                                </div>
+                            """, unsafe_allow_html=True)
+                        with m3:
+                            st.markdown(f"""
+                                <div class="kpi-card">
+                                    <div class="kpi-label">Baris Baru</div>
+                                    <div class="kpi-value" style="color:#059669;">{len(list_ins)} baris</div>
+                                    <div class="kpi-sub" style="color:#64748B;">Belum ada di database</div>
+                                </div>
+                            """, unsafe_allow_html=True)
+
+                        st.write("")
+                        st.markdown("##### 👀 Pratinjau Deteksi Perubahan Data")
+                        render_tabel_tanpa_garis(
+                            df_diff,
+                            height=360,
+                            right_cols=["Rata2 UTBK"],
+                            accent_cols=["Status", "Rata2 UTBK"],
+                            muted_cols=["ID DB", "NIS"]
+                        )
+
+                        st.write("")
+                        ikut_insert_baru = False
+                        if len(list_ins) > 0:
+                            ikut_insert_baru = st.checkbox(
+                                f"Tambahkan juga {len(list_ins)} baris baru yang belum ada di database",
+                                value=False,
+                                key="edit_link_insert_new"
+                            )
+
+                        total_eksekusi = len(list_upd) + (len(list_ins) if ikut_insert_baru else 0)
+                        if st.button(
+                            f"💾 Terapkan Perubahan ke Database ({total_eksekusi} Baris)",
+                            type="primary",
+                            disabled=(total_eksekusi == 0),
+                            use_container_width=True
+                        ):
+                            with get_connection() as conn:
+                                cursor = conn.cursor()
+                                if len(list_upd) > 0:
+                                    cursor.executemany('''
+                                        UPDATE nilai_to SET
+                                            nis=?, nama=?, kategori=?, nama_to=?, tanggal=?,
+                                            utbk_pu=?, utbk_pk=?, utbk_ppu=?, utbk_pbm=?,
+                                            utbk_lit_indo=?, utbk_lit_ing=?, utbk_pm=?, total_utbk=?
+                                        WHERE id=?
+                                    ''', list_upd)
+                                if ikut_insert_baru and len(list_ins) > 0:
+                                    cursor.executemany('''
+                                        INSERT INTO nilai_to (
+                                            nis, nama, kategori, nama_to, tanggal,
+                                            utbk_pu, utbk_pk, utbk_ppu, utbk_pbm,
+                                            utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
+                                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                    ''', list_ins)
+                                conn.commit()
+
+                            pesan_sukses = f"🎉 Berhasil memperbarui **{len(list_upd)} baris data**"
+                            if ikut_insert_baru and len(list_ins) > 0:
+                                pesan_sukses += f" dan menambahkan **{len(list_ins)} data baru**"
+                            st.success(pesan_sukses + "!")
+                            st.rerun()
+
+        # ==========================================
+        # TAB 2: BULK EDIT VIA DATA EDITOR
+        # ==========================================
+        with tab_bulk_edit:
+            st.write("")
+            if df_filtered_edit.empty:
+                st.info("Tidak ada data yang sesuai filter untuk diedit.")
+            else:
+                with st.container(border=True):
+                    st.markdown("##### 📝 Ubah Nilai Langsung pada Tabel (Banyak Baris & Kolom Sekaligus)")
+                    st.caption("Klik ganda pada sel yang ingin diubah seperti di Excel/Google Sheets. Kolom `id` dikunci otomatis.")
+
+                    auto_recalc_utbk = st.checkbox(
+                        "Hitung ulang `total_utbk` otomatis dari rata-rata 7 sub-tes UTBK jika ada skor sub-tes yang diubah",
+                        value=True,
+                        key="bulk_auto_recalc"
+                    )
+
+                    df_base_edit = df_filtered_edit.reset_index(drop=True)
+                    edited_df = st.data_editor(
+                        df_base_edit,
+                        use_container_width=True,
+                        height=460,
+                        num_rows="fixed",
+                        hide_index=True,
+                        key=f"bulk_data_editor_{filter_to_edit}_{filter_kat_edit}_{cari_siswa_edit}_{len(df_base_edit)}",
+                        column_config={
+                            "id": st.column_config.NumberColumn("ID", disabled=True, width="small"),
+                            "nis": st.column_config.TextColumn("NIS", required=True),
+                            "nama": st.column_config.TextColumn("Nama Siswa", required=True),
+                            "kategori": st.column_config.SelectboxColumn("Kategori", options=["Internal", "Eksternal"], required=True),
+                            "nama_to": st.column_config.TextColumn("Seri TO", required=True),
+                            "tanggal": st.column_config.TextColumn("Tanggal (YYYY-MM-DD)", required=True),
+                            "utbk_pu": st.column_config.NumberColumn("PU", min_value=0.0, max_value=1000.0, step=1.0),
+                            "utbk_pk": st.column_config.NumberColumn("PK", min_value=0.0, max_value=1000.0, step=1.0),
+                            "utbk_ppu": st.column_config.NumberColumn("PPU", min_value=0.0, max_value=1000.0, step=1.0),
+                            "utbk_pbm": st.column_config.NumberColumn("PBM", min_value=0.0, max_value=1000.0, step=1.0),
+                            "utbk_lit_indo": st.column_config.NumberColumn("Lit. Indo", min_value=0.0, max_value=1000.0, step=1.0),
+                            "utbk_lit_ing": st.column_config.NumberColumn("Lit. Ing", min_value=0.0, max_value=1000.0, step=1.0),
+                            "utbk_pm": st.column_config.NumberColumn("PM", min_value=0.0, max_value=1000.0, step=1.0),
+                            "total_utbk": st.column_config.NumberColumn("Rata2 UTBK", min_value=0.0, max_value=1000.0, step=0.01),
+                        }
+                    )
+
+                    semua_kolom_cek = [c for c in df_base_edit.columns if c != "id"]
+                    baris_berubah = []
+
+                    for idx_r in range(len(edited_df)):
+                        row_baru = edited_df.iloc[idx_r]
+                        row_lama = df_base_edit.iloc[idx_r]
+                        ada_perubahan = False
+                        subtes_berubah = False
+                        total_manual_berubah = False
+
+                        for col in semua_kolom_cek:
+                            if col in kolom_numerik_edit:
+                                v_baru = float(row_baru[col]) if pd.notna(row_baru[col]) else 0.0
+                                v_lama = float(row_lama[col]) if pd.notna(row_lama[col]) else 0.0
+                                if round(v_baru, 4) != round(v_lama, 4):
+                                    ada_perubahan = True
+                                    if col in SUB_UTBK_COLS:
+                                        subtes_berubah = True
+                                    elif col == "total_utbk":
+                                        total_manual_berubah = True
+                            else:
+                                s_baru = str(row_baru[col]).strip() if pd.notna(row_baru[col]) else ""
+                                s_lama = str(row_lama[col]).strip() if pd.notna(row_lama[col]) else ""
+                                if s_baru != s_lama:
+                                    ada_perubahan = True
+
+                        if ada_perubahan:
+                            final_tot = float(row_baru["total_utbk"]) if pd.notna(row_baru["total_utbk"]) else 0.0
+                            if auto_recalc_utbk and ((subtes_berubah and not total_manual_berubah) or final_tot == 0.0):
+                                final_tot = round(
+                                    sum(float(row_baru[c]) if pd.notna(row_baru[c]) else 0.0 for c in SUB_UTBK_COLS) / 7.0,
+                                    2
+                                )
+
+                            baris_berubah.append((
+                                str(row_baru["nis"]).strip(),
+                                str(row_baru["nama"]).strip(),
+                                "Internal" if str(row_baru["kategori"]).strip() == "Internal" else "Eksternal",
+                                str(row_baru["nama_to"]).strip(),
+                                str(row_baru["tanggal"]).strip(),
+                                float(row_baru["utbk_pu"]),
+                                float(row_baru["utbk_pk"]),
+                                float(row_baru["utbk_ppu"]),
+                                float(row_baru["utbk_pbm"]),
+                                float(row_baru["utbk_lit_indo"]),
+                                float(row_baru["utbk_lit_ing"]),
+                                float(row_baru["utbk_pm"]),
+                                final_tot,
+                                int(row_baru["id"])
+                            ))
+
+                    st.write("")
+                    if len(baris_berubah) > 0:
+                        st.info(f"Terdeteksi **{len(baris_berubah)} baris** yang dimodifikasi dan siap diperbarui.")
+                    else:
+                        st.caption("Belum ada perubahan pada sel tabel di atas.")
+
+                    if st.button(
+                        f"💾 Simpan Semua Perubahan ({len(baris_berubah)} Baris)",
+                        type="primary",
+                        disabled=(len(baris_berubah) == 0),
+                        use_container_width=True
+                    ):
+                        with get_connection() as conn:
+                            cursor = conn.cursor()
+                            cursor.executemany('''
+                                UPDATE nilai_to SET
+                                    nis=?, nama=?, kategori=?, nama_to=?, tanggal=?,
+                                    utbk_pu=?, utbk_pk=?, utbk_ppu=?, utbk_pbm=?,
+                                    utbk_lit_indo=?, utbk_lit_ing=?, utbk_pm=?, total_utbk=?
+                                WHERE id=?
+                            ''', baris_berubah)
+                            conn.commit()
+                        st.success(f"✅ Berhasil memperbarui **{len(baris_berubah)} baris data** sekaligus!")
+                        st.rerun()
+
+        # ==========================================
+        # TAB 3: BULK DELETE (CENTANG BANYAK & PER KRITERIA)
+        # ==========================================
+        with tab_bulk_delete:
+            st.write("")
+
+            with st.container(border=True):
+                st.markdown("##### ☑️ Metode 1: Centang Banyak Baris di Tabel")
+                st.caption("Centang baris mana saja yang ingin dihapus, atau gunakan tombol pilih semua di bawah ini.")
+
+                if "bulk_del_select_all" not in st.session_state:
+                    st.session_state["bulk_del_select_all"] = False
+                if "bulk_del_version" not in st.session_state:
+                    st.session_state["bulk_del_version"] = 0
+
+                if not df_filtered_edit.empty:
+                    b_sel1, b_sel2, _ = st.columns([1.2, 1.2, 2.6])
+                    with b_sel1:
+                        if st.button(f"☑️ Centang Semua ({len(df_filtered_edit)} Baris)", use_container_width=True):
+                            st.session_state["bulk_del_select_all"] = True
+                            st.session_state["bulk_del_version"] += 1
+                            st.rerun()
+                    with b_sel2:
+                        if st.button("⬜ Kosongkan Centang", use_container_width=True):
+                            st.session_state["bulk_del_select_all"] = False
+                            st.session_state["bulk_del_version"] += 1
+                            st.rerun()
+
+                    df_del_table = df_filtered_edit[
+                        ["id", "nis", "nama", "kategori", "nama_to", "tanggal", "total_utbk"]
+                    ].reset_index(drop=True)
+                    df_del_table.insert(0, "Pilih", bool(st.session_state["bulk_del_select_all"]))
+
+                    edited_del_df = st.data_editor(
+                        df_del_table,
+                        use_container_width=True,
+                        height=380,
+                        hide_index=True,
+                        num_rows="fixed",
+                        key=f"bulk_del_editor_{filter_to_edit}_{filter_kat_edit}_{cari_siswa_edit}_{st.session_state['bulk_del_version']}",
+                        column_config={
+                            "Pilih": st.column_config.CheckboxColumn("Pilih Hapus", default=False, width="small"),
+                            "id": st.column_config.NumberColumn("ID", disabled=True, width="small"),
+                            "nis": st.column_config.TextColumn("NIS", disabled=True),
+                            "nama": st.column_config.TextColumn("Nama Siswa", disabled=True),
+                            "kategori": st.column_config.TextColumn("Kategori", disabled=True),
+                            "nama_to": st.column_config.TextColumn("Seri TO", disabled=True),
+                            "tanggal": st.column_config.TextColumn("Tanggal", disabled=True),
+                            "total_utbk": st.column_config.NumberColumn("Rata2 UTBK", disabled=True, format="%.2f"),
+                        }
+                    )
+
+                    selected_del_rows = edited_del_df[edited_del_df["Pilih"] == True]
+                    selected_ids = selected_del_rows["id"].astype(int).tolist()
+
+                    if len(selected_ids) > 0:
+                        contoh_nama = ", ".join(
+                            f"{r['nama']} ({r['nama_to']})"
+                            for _, r in selected_del_rows.head(5).iterrows()
+                        )
+                        if len(selected_ids) > 5:
+                            contoh_nama += f", ... (+{len(selected_ids) - 5} data lainnya)"
+
+                        st.warning(f"⚠️ **{len(selected_ids)} data dipilih untuk dihapus:** {contoh_nama}")
+                        konfirm_centang = st.checkbox(
+                            f"Saya yakin ingin menghapus permanen {len(selected_ids)} data tercentang di atas",
+                            key="konfirm_hapus_centang"
+                        )
+                        if st.button(
+                            f"🗑️ Hapus {len(selected_ids)} Data Tercentang",
+                            type="primary",
+                            disabled=not konfirm_centang,
+                            use_container_width=True
+                        ):
+                            placeholders = ",".join(["?"] * len(selected_ids))
+                            with get_connection() as conn:
+                                cursor = conn.cursor()
+                                cursor.execute(f"DELETE FROM nilai_to WHERE id IN ({placeholders})", selected_ids)
+                                conn.commit()
+                            st.session_state["bulk_del_select_all"] = False
+                            st.session_state["bulk_del_version"] += 1
+                            st.success(f"✅ Berhasil menghapus **{len(selected_ids)} data** dari database!")
+                            st.rerun()
+                    else:
+                        st.caption("Centang satu atau lebih baris pada kolom **Pilih Hapus** untuk menghapus.")
+                else:
+                    st.info("Tidak ada data yang cocok dengan filter di atas.")
+
+            st.write("")
+
+            with st.container(border=True):
+                st.markdown("##### ⚡ Metode 2: Hapus Massal Sekaligus Berdasarkan Kriteria")
+                st.caption("Cocok untuk menghapus seluruh peserta pada satu seri TO tertentu dalam satu klik.")
+
+                kriteria_hapus = st.radio(
+                    "Pilih Kriteria Penghapusan Massal",
+                    [
+                        "Berdasarkan Seri TO (Hapus 1 Seri TO penuh)",
+                        "Berdasarkan Nama Siswa (Hapus semua TO milik 1 siswa)",
+                        "Berdasarkan Kategori TO (Internal / Eksternal)",
+                        "Reset ke 60 Data Awal (Hapus semua data tambahan)"
+                    ],
+                    horizontal=True
+                )
+
+                target_df = pd.DataFrame()
+                query_del = ""
+                params_del = ()
+
+                if kriteria_hapus == "Berdasarkan Seri TO (Hapus 1 Seri TO penuh)":
+                    pilih_to_del = st.selectbox("Pilih Seri TO yang Akan Dihapus", sorted(df_edit["nama_to"].unique().tolist()))
+                    target_df = df_edit[df_edit["nama_to"] == pilih_to_del]
+                    query_del = "DELETE FROM nilai_to WHERE nama_to=?"
+                    params_del = (pilih_to_del,)
+
+                elif kriteria_hapus == "Berdasarkan Nama Siswa (Hapus semua TO milik 1 siswa)":
+                    pilih_siswa_del = st.selectbox("Pilih Nama Siswa", sorted(df_edit["nama"].unique().tolist()))
+                    target_df = df_edit[df_edit["nama"] == pilih_siswa_del]
+                    query_del = "DELETE FROM nilai_to WHERE nama=?"
+                    params_del = (pilih_siswa_del,)
+
+                elif kriteria_hapus == "Berdasarkan Kategori TO (Internal / Eksternal)":
+                    pilih_kat_del = st.selectbox("Pilih Kategori TO", sorted(df_edit["kategori"].unique().tolist()))
+                    target_df = df_edit[df_edit["kategori"] == pilih_kat_del]
+                    query_del = "DELETE FROM nilai_to WHERE kategori=?"
+                    params_del = (pilih_kat_del,)
+
+                else:
+                    target_df = df_edit.copy()
+                    query_del = "DELETE FROM nilai_to"
+                    params_del = ()
+
+                st.info(f"Ditemukan **{len(target_df)} record** yang cocok dengan kriteria di atas.")
+                konfirm_massal = st.checkbox(
+                    f"Saya memahami tindakan ini akan menghapus {len(target_df)} record secara permanen",
+                    key="konfirm_hapus_massal"
+                )
+                if st.button(
+                    f"🔥 Eksekusi Hapus Massal ({len(target_df)} Record)",
+                    type="primary",
+                    disabled=(not konfirm_massal or len(target_df) == 0),
+                    use_container_width=True
+                ):
+                    with get_connection() as conn:
+                        cursor = conn.cursor()
+                        cursor.execute(query_del, params_del)
+                        conn.commit()
+                    if kriteria_hapus == "Reset ke 60 Data Awal (Hapus semua data tambahan)":
+                        init_db()
+                    st.success(f"✅ Penghapusan massal berhasil dijalankan (**{len(target_df)} record** diproses)!")
+                    st.rerun()
+
+# ==========================================
+# 4. KELOLA AKUN USER (ADMIN ONLY)
+# ==========================================
+elif menu == "👥 Kelola Akun User (Admin)":
+    st.title("👥 Kelola Akun Pengguna Sistem")
+
+    col_u1, col_u2 = st.columns([3, 2])
+
+    with col_u1:
+        with st.container(border=True):
+            st.subheader("📋 Daftar Akun Terdaftar")
+            with get_connection() as conn:
+                df_users = pd.read_sql_query("SELECT email AS 'Email / ID User', role AS 'Role / Hak Akses' FROM users", conn)
+            render_tabel_tanpa_garis(df_users, accent_cols=['Role / Hak Akses'])
+
+            st.divider()
+            st.subheader("🗑️ Hapus Akun User")
+            user_to_delete = st.selectbox("Pilih Email Akun yang Akan Dihapus", df_users['Email / ID User'].tolist())
+            if st.button("Hapus Akun Ini", type="primary"):
+                if user_to_delete == st.session_state.email:
+                    st.error("Anda tidak bisa menghapus akun Anda sendiri yang sedang digunakan!")
+                else:
+                    with get_connection() as conn:
+                        cursor = conn.cursor()
+                        cursor.execute("DELETE FROM users WHERE email=?", (user_to_delete,))
+                        conn.commit()
+                    st.success(f"Akun `{user_to_delete}` berhasil dihapus!")
+                    st.rerun()
+
+    with col_u2:
+        with st.container(border=True):
+            st.subheader("➕ Tambah Akun Baru")
+            with st.form("form_tambah_user"):
+                new_email = st.text_input("Email / ID Akun Baru", placeholder="contoh: siswa1@gmail.com")
+                new_pass = st.text_input("Password Baru", type="password")
+                new_role = st.selectbox("Role / Hak Akses", ["pelihat", "admin"])
+
+                submit_user = st.form_submit_button("Tambah Akun", use_container_width=True)
+                if submit_user:
+                    if not new_email.strip() or not new_pass:
+                        st.error("Mohon isi Email dan Password akun baru!")
+                    else:
+                        try:
+                            with get_connection() as conn:
+                                cursor = conn.cursor()
+                                cursor.execute(
+                                    "INSERT INTO users VALUES (?, ?, ?)",
+                                    (new_email.strip().lower(), hash_password(new_pass), new_role)
+                                )
+                                conn.commit()
+                            st.success(f"✅ Akun `{new_email}` dengan role `{new_role.upper()}` berhasil dibuat!")
+                            st.rerun()
+                        except sqlite3.IntegrityError:
+                            st.error("Email tersebut sudah terdaftar!")
