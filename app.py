@@ -3,6 +3,7 @@ import sqlite3
 import pandas as pd
 import openpyxl
 import plotly.express as px
+import plotly.graph_objects as go
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -10,6 +11,7 @@ from fpdf import FPDF
 import hashlib
 import html
 import io
+import math
 import re
 import secrets
 import time
@@ -170,6 +172,7 @@ st.markdown("""
         border-radius: 12px;
         padding: 0.85rem 1rem;
         text-align: left;
+        height: 100%;
     }
     .kpi-label {
         font-size: 0.75rem;
@@ -191,6 +194,28 @@ st.markdown("""
         color: #059669;
         margin-top: 0.2rem;
         font-weight: 600;
+    }
+
+    .target-progress-wrap {
+        background: #F8FBFF;
+        border: 1px solid #D2E4F8;
+        border-radius: 12px;
+        padding: 0.9rem 1.1rem;
+        margin-top: 0.6rem;
+        margin-bottom: 0.4rem;
+    }
+    .target-progress-track {
+        width: 100%;
+        height: 14px;
+        background: #E2E8F0;
+        border-radius: 999px;
+        overflow: hidden;
+        margin: 8px 0 6px 0;
+    }
+    .target-progress-fill {
+        height: 100%;
+        border-radius: 999px;
+        transition: width 0.4s ease;
     }
 
     .subtest-badge {
@@ -597,7 +622,13 @@ def _gambar_zona_matplotlib(ax, y_min: float, y_max: float):
                     zorder=1
                 )
 
-def buat_chart_tren_utbk_pdf(filtered_df: pd.DataFrame, urutan_to: list, utbk_labels: dict, is_single_student: bool) -> io.BytesIO:
+def buat_chart_tren_utbk_pdf(
+    filtered_df: pd.DataFrame,
+    urutan_to: list,
+    utbk_labels: dict,
+    is_single_student: bool,
+    target_skor: float = 750.0
+) -> io.BytesIO:
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8.4, 5.4), dpi=180)
     fig.patch.set_facecolor("#F5FAFF")
     ax1.set_facecolor("#FFFFFF")
@@ -614,14 +645,17 @@ def buat_chart_tren_utbk_pdf(filtered_df: pd.DataFrame, urutan_to: list, utbk_la
     y_mean = agg_total["mean_val"].tolist()
 
     if len(y_mean) > 0:
-        y1_min = max(0, int((min(agg_total["min_val"]) - 30) // 50) * 50)
-        y1_max = min(1000, int(((max(agg_total["max_val"]) + 40 + 49) // 50)) * 50)
+        min_ref = min(min(agg_total["min_val"]), target_skor - 50)
+        max_ref = max(max(agg_total["max_val"]), target_skor + 20)
+        y1_min = max(0, int((min_ref - 20) // 50) * 50)
+        y1_max = min(1000, int(((max_ref + 30 + 49) // 50)) * 50)
         if y1_max - y1_min < 150:
             y1_max = min(1000, y1_min + 150)
         ax1.set_ylim(y1_min, y1_max)
         ax1.set_yticks(range(y1_min, y1_max + 1, 50))
         _gambar_zona_matplotlib(ax1, y1_min, y1_max)
 
+    ax1.axhline(target_skor, color="#059669", linestyle="--", linewidth=1.5, label=f"Target UTBK ({target_skor:g})", zorder=2)
     ax1.plot(x_labels, y_mean, marker="o", linewidth=2.4, color="#0F172A", label="Rata-rata Skor UTBK", zorder=3)
     if not is_single_student and len(filtered_df["nama"].unique()) > 1:
         ax1.fill_between(
@@ -647,15 +681,15 @@ def buat_chart_tren_utbk_pdf(filtered_df: pd.DataFrame, urutan_to: list, utbk_la
             zorder=4
         )
 
-    ax1.set_title("Tren Rata-rata Skor UTBK Antar Seri TO (Warna Latar = Zona Skor)", fontsize=10.2, fontweight="bold", color="#0F172A", pad=8)
+    ax1.set_title("Tren Rata-rata Skor UTBK Antar Seri TO vs Garis Target", fontsize=10.2, fontweight="bold", color="#0F172A", pad=8)
     ax1.set_ylabel("Skor UTBK", fontsize=8.5, color="#334155")
     ax1.grid(axis="y", linestyle="--", alpha=0.55, color="#94A3B8", zorder=1)
     ax1.spines["top"].set_visible(False)
     ax1.spines["right"].set_visible(False)
     ax1.tick_params(labelsize=8)
-    ax1.legend(loc="upper left", fontsize=8, frameon=True, facecolor="#FFFFFF", edgecolor="#CBD5E1")
+    ax1.legend(loc="upper left", fontsize=7.6, frameon=True, facecolor="#FFFFFF", edgecolor="#CBD5E1")
 
-    sub_all_vals = []
+    sub_all_vals = [target_skor]
     sub_series = []
     for idx, (col_db, label_sub) in enumerate(utbk_labels.items()):
         agg_sub = filtered_df.groupby("nama_to", as_index=False)[col_db].mean()
@@ -674,6 +708,7 @@ def buat_chart_tren_utbk_pdf(filtered_df: pd.DataFrame, urutan_to: list, utbk_la
         ax2.set_yticks(range(y2_min, y2_max + 1, 50))
         _gambar_zona_matplotlib(ax2, y2_min, y2_max)
 
+    ax2.axhline(target_skor, color="#059669", linestyle="--", linewidth=1.3, zorder=2)
     for idx, label_sub, xs, ys in sub_series:
         ax2.plot(
             xs,
@@ -686,7 +721,7 @@ def buat_chart_tren_utbk_pdf(filtered_df: pd.DataFrame, urutan_to: list, utbk_la
             zorder=3
         )
 
-    ax2.set_title("Tren Rata-rata per Sub-tes UTBK (Warna Latar = Zona Skor)", fontsize=10.2, fontweight="bold", color="#0F172A", pad=8)
+    ax2.set_title("Tren Rata-rata per Sub-tes UTBK vs Target", fontsize=10.2, fontweight="bold", color="#0F172A", pad=8)
     ax2.set_ylabel("Skor Sub-tes", fontsize=8.5, color="#334155")
     ax2.grid(axis="y", linestyle="--", alpha=0.55, color="#94A3B8", zorder=1)
     ax2.spines["top"].set_visible(False)
@@ -714,7 +749,7 @@ class LaporanUTBKPDF(FPDF):
         if self.page_no() > 1:
             self.set_font("Helvetica", "B", 8.5)
             self.set_text_color(100, 116, 139)
-            self.cell(0, 5.5, pdf_text("Laporan Evaluasi & Analisis Nilai UTBK (Diagram, Sub-tes & Tabel Rekapitulasi)"), align="L")
+            self.cell(0, 5.5, pdf_text("Laporan Evaluasi & Analisis Nilai UTBK (Diagram, Perbandingan TO, Target & Rekap)"), align="L")
             self.ln(4)
             self.set_draw_color(203, 223, 245)
             self.line(12, self.get_y(), 198, self.get_y())
@@ -815,7 +850,8 @@ def generate_laporan_utbk_pdf(
     sel_siswa: str,
     sel_nis: str,
     sel_to_fokus: str,
-    utbk_labels: dict
+    utbk_labels: dict,
+    target_skor: float = 750.0
 ) -> bytes:
     df_capai = filtered_df.copy()
     if sel_to_fokus not in ("Semua TO", "Semua TO Terpilih"):
@@ -842,7 +878,7 @@ def generate_laporan_utbk_pdf(
     pct_dominan = (jml_dominan / len(df_capai) * 100) if len(df_capai) > 0 else 0
 
     img_donut_utama = buat_chart_donut_utbk_pdf(df_capai, sel_to_fokus)
-    img_tren_utbk = buat_chart_tren_utbk_pdf(filtered_df, urutan_to, utbk_labels, is_single_student)
+    img_tren_utbk = buat_chart_tren_utbk_pdf(filtered_df, urutan_to, utbk_labels, is_single_student, target_skor=target_skor)
 
     pdf = LaporanUTBKPDF(orientation="P", unit="mm", format="A4")
     pdf.alias_nb_pages()
@@ -863,14 +899,14 @@ def generate_laporan_utbk_pdf(
     pdf.set_font("Helvetica", "", 9.2)
     pdf.set_text_color(51, 65, 85)
     info_filter = (
-        f"Kategori: {sel_kategori}  |  Siswa: {sel_siswa}  |  NIS: {sel_nis}  |  "
-        f"Cakupan Seri TO: {sel_to_fokus} ({len(df_capai)} record)"
+        f"Kategori: {sel_kategori}  |  Siswa: {sel_siswa}  |  Target UTBK: {target_skor:g}  |  "
+        f"Cakupan TO: {sel_to_fokus} ({len(df_capai)} record)"
     )
     pdf.cell(0, 5.5, pdf_text(info_filter), ln=True)
     pdf.ln(6.5)
 
     kpi_items = [
-        ("RATA-RATA UTBK", f"{mean_utbk:.2f}", "Skor Mean Sampel", (2, 132, 199)),
+        ("RATA-RATA UTBK", f"{mean_utbk:.2f}", f"Gap Target: {max(0.0, target_skor - mean_utbk):.2f} poin", (2, 132, 199)),
         ("SKOR TERTINGGI", f"{max_utbk:.2f}", f"{best_row['nama'][:18]} ({best_row['nama_to']})", (5, 150, 105)),
         ("NILAI TENGAH", f"{median_utbk:.2f}", "Median Sampel", (99, 102, 241)),
         ("SKOR TERENDAH", f"{min_utbk:.2f}", "Batas Bawah Sampel", (217, 119, 6))
@@ -903,14 +939,20 @@ def generate_laporan_utbk_pdf(
 
     pdf.set_font("Helvetica", "B", 11)
     pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 6.5, pdf_text("1. Keterangan Ringkasan Capaian UTBK"), ln=True)
+    pdf.cell(0, 6.5, pdf_text("1. Keterangan Ringkasan Capaian & Target UTBK"), ln=True)
 
+    gap_target_pdf = target_skor - mean_utbk
+    status_target_pdf = (
+        f"masih memerlukan peningkatan sebesar {gap_target_pdf:.2f} poin untuk mencapai target {target_skor:g}."
+        if gap_target_pdf > 0
+        else f"telah melampaui target {target_skor:g} sebesar {abs(gap_target_pdf):.2f} poin."
+    )
     ket_ringkasan = (
         f"Berdasarkan {len(df_capai)} data evaluasi UTBK pada cakupan '{sel_to_fokus}', rata-rata skor UTBK tercatat sebesar "
-        f"{mean_utbk:.2f} dengan nilai tengah (median) {median_utbk:.2f}. Kelompok rentang skor terbanyak berada pada interval "
+        f"{mean_utbk:.2f} (median {median_utbk:.2f}) dan {status_target_pdf} Kelompok rentang skor terbanyak berada pada interval "
         f"{kat_dominan} sebanyak {jml_dominan} data ({pct_dominan:.1f}%). "
-        f"Secara rata-rata antar bidang uji, sub-tes dengan capaian tertinggi adalah {sub_terkuat[0]} ({sub_terkuat[1]:.2f}), "
-        f"sedangkan sub-tes yang memerlukan penguatan lebih lanjut adalah {sub_terlemah[0]} ({sub_terlemah[1]:.2f})."
+        f"Sub-tes terkuat adalah {sub_terkuat[0]} ({sub_terkuat[1]:.2f}), sedangkan sub-tes yang memerlukan penguatan utama adalah "
+        f"{sub_terlemah[0]} ({sub_terlemah[1]:.2f})."
     )
     pdf.set_fill_color(248, 250, 252)
     pdf.set_draw_color(203, 213, 225)
@@ -1031,8 +1073,8 @@ def generate_laporan_utbk_pdf(
         f"{sub_terlemah[0]} dengan rata-rata {sub_terlemah[1]:.2f}.\n\n"
         f"3. Kesenjangan Antar Sub-tes:\n"
         f"Selisih antara sub-tes tertinggi dan terendah mencapai {selisih_sub:.2f} poin.\n\n"
-        f"4. Rekomendasi Evaluasi:\n"
-        f"Pertahankan konsistensi pada {sub_terkuat[0]} dan prioritaskan latihan soal bertingkat pada {sub_terlemah[0]} untuk mendongkrak skor rata-rata UTBK."
+        f"4. Target Skor UTBK ({target_skor:g}):\n"
+        f"Rata-rata saat ini {mean_utbk:.2f} ({'kurang ' + f'{gap_target_pdf:.2f}' if gap_target_pdf > 0 else 'surplus ' + f'{abs(gap_target_pdf):.2f}'} poin dari target)."
     )
     pdf.set_xy(x_note + 3.5, y_note + 11)
     pdf.set_font("Helvetica", "", 8.2)
@@ -1082,7 +1124,7 @@ def generate_laporan_utbk_pdf(
 
     pdf.set_font("Helvetica", "B", 11.5)
     pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 6.5, pdf_text("5. Grafik Tren Perkembangan Skor UTBK Antar Seri TO"), ln=True)
+    pdf.cell(0, 6.5, pdf_text("5. Grafik Tren Perkembangan Skor UTBK Antar Seri TO vs Target"), ln=True)
 
     y_img_tren = pdf.get_y()
     pdf.image(img_tren_utbk, x=13, y=y_img_tren, w=182)
@@ -1090,19 +1132,22 @@ def generate_laporan_utbk_pdf(
 
     if len(urutan_to) >= 2:
         to_awal, to_akhir = urutan_to[0], urutan_to[-1]
+        to_prev = urutan_to[-2]
         skor_awal = filtered_df[filtered_df["nama_to"] == to_awal]["total_utbk"].mean()
+        skor_prev = filtered_df[filtered_df["nama_to"] == to_prev]["total_utbk"].mean()
         skor_akhir = filtered_df[filtered_df["nama_to"] == to_akhir]["total_utbk"].mean()
-        delta = skor_akhir - skor_awal
-        arah = "kenaikan" if delta > 0 else ("penurunan" if delta < 0 else "stabilitas")
+        delta_total = skor_akhir - skor_awal
+        delta_prev = skor_akhir - skor_prev
+        arah = "kenaikan" if delta_total > 0 else ("penurunan" if delta_total < 0 else "stabilitas")
         ket_tren = (
-            f"Keterangan Tren UTBK: Dari pelaksanaan {to_awal} (rata-rata {skor_awal:.2f}) hingga {to_akhir} "
-            f"(rata-rata {skor_akhir:.2f}), tercatat {arah} rata-rata skor UTBK sebesar {abs(delta):.2f} poin ({delta:+.2f}). "
-            f"Warna latar pada grafik menandai kategori zona skor skala 50 (< 400 merah hingga >= 800 hijau)."
+            f"Perbandingan TO: Dari {to_awal} ({skor_awal:.2f}) hingga {to_akhir} ({skor_akhir:.2f}) tercatat {arah} kumulatif "
+            f"{abs(delta_total):.2f} poin ({delta_total:+.2f}), dan dibanding {to_prev} ({skor_prev:.2f}) berubah sebesar "
+            f"{delta_prev:+.2f} poin. Garis hijau putus-putus menandai target UTBK ({target_skor:g})."
         )
     else:
         ket_tren = (
             f"Keterangan Tren UTBK: Saat ini data tersedia untuk 1 seri evaluasi ({urutan_to[0]}). "
-            f"Warna latar pada grafik menandai kategori zona skor skala 50 (< 400 merah hingga >= 800 hijau)."
+            f"Garis hijau putus-putus menandai target UTBK ({target_skor:g})."
         )
 
     pdf.set_fill_color(248, 250, 252)
@@ -1915,7 +1960,7 @@ def analisis_perubahan_spreadsheet(
     return pd.DataFrame(preview_rows), update_tuples, insert_tuples
 
 # ==========================================
-# HELPER PENGATURAN SINKRONISASI OTOMATIS (PERSISTEN DI SQLITE)
+# HELPER PENGATURAN SINKRONISASI OTOMATIS & TARGET (PERSISTEN DI SQLITE)
 # ==========================================
 def get_setting(key: str, default: str = "") -> str:
     with get_connection() as conn:
@@ -2438,7 +2483,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
     st.markdown("""
         <div class="dashboard-header">
             <h1 class="dashboard-title">📈 Dashboard Rekap & Analisis Nilai Try Out UTBK</h1>
-            <p class="dashboard-subtitle">Visualisasi distribusi capaian skor skala 50, tren perkembangan 7 sub-tes UTBK, filter Reguler/Premium & multi-seri TO, serta unduh laporan PDF.</p>
+            <p class="dashboard-subtitle">Visualisasi distribusi capaian skor skala 50, perbandingan antar TO, perhitungan menuju target UTBK, tren 7 sub-tes, serta unduh laporan PDF.</p>
         </div>
     """, unsafe_allow_html=True)
 
@@ -2568,12 +2613,14 @@ if menu == "📊 Dashboard & Grafik Nilai":
             'utbk_pm': 'Penalaran Math (PM)'
         }
 
+        saved_target_default = float(get_setting("utbk_target_score", "750.0") or "750.0")
+
         st.write("")
         with st.container(border=True):
             pdf_c1, pdf_c2, pdf_c3 = st.columns([2.2, 1.3, 1.5])
             with pdf_c1:
                 st.markdown("##### 📄 Export Laporan Evaluasi UTBK (PDF)")
-                st.caption("Memuat diagram utama, rincian diagram & tabel sorotan 7 sub-tes UTBK, tabel skala 50, grafik tren UTBK, serta rekap peringkat lengkap.")
+                st.caption("Memuat diagram utama, rincian 7 sub-tes UTBK, perbandingan antar TO, target UTBK, grafik tren, serta rekap peringkat.")
             with pdf_c2:
                 sel_to_pdf = st.selectbox(
                     "Cakupan Seri TO pada PDF",
@@ -2583,19 +2630,21 @@ if menu == "📊 Dashboard & Grafik Nilai":
             with pdf_c3:
                 st.write("")
                 skor_checksum = round(float(filtered_df['total_utbk'].sum()), 2)
+                current_target_for_pdf = float(st.session_state.get("input_target_utbk_val", saved_target_default))
                 current_pdf_key = (
                     f"{sel_jenis_to}|{','.join(sel_multi_to)}|{sel_kategori}|"
-                    f"{sel_siswa}|{sel_nis}|{sel_to_pdf}|{len(filtered_df)}|{skor_checksum}"
+                    f"{sel_siswa}|{sel_nis}|{sel_to_pdf}|{len(filtered_df)}|{skor_checksum}|{current_target_for_pdf}"
                 )
                 if st.button("🖨️ Susun Laporan PDF UTBK", use_container_width=True):
-                    with st.spinner("Menyusun diagram UTBK, rincian 7 sub-tes, dan tabel..."):
+                    with st.spinner("Menyusun diagram UTBK, perbandingan TO, target, dan tabel..."):
                         pdf_bytes = generate_laporan_utbk_pdf(
                             filtered_df=filtered_df,
                             sel_kategori=f"{sel_kategori} ({sel_jenis_to})",
                             sel_siswa=sel_siswa,
                             sel_nis=sel_nis,
                             sel_to_fokus=sel_to_pdf,
-                            utbk_labels=utbk_labels
+                            utbk_labels=utbk_labels,
+                            target_skor=current_target_for_pdf
                         )
                         slug_nama = re.sub(r"[^a-zA-Z0-9]+", "_", sel_siswa.lower()).strip("_")
                         st.session_state["ready_pdf_key"] = current_pdf_key
@@ -2616,8 +2665,9 @@ if menu == "📊 Dashboard & Grafik Nilai":
                     )
 
         st.write("")
-        tab_diagram, tab_utbk, tab_data = st.tabs([
+        tab_diagram, tab_evaluasi, tab_utbk, tab_data = st.tabs([
             "🎯 Diagram",
+            "⚖️ Perbandingan TO & Target",
             "📊 Grafik Perkembangan UTBK",
             "📋 Tabel Data Lengkap"
         ])
@@ -2938,9 +2988,481 @@ if menu == "📊 Dashboard & Grafik Nilai":
                         muted_cols=['No.', 'Seri TO']
                     )
 
+        # ==========================================
+        # TAB BARU: PERBANDINGAN TO SEBELUMNYA & PERHITUNGAN MENUJU TARGET
+        # ==========================================
+        with tab_evaluasi:
+            st.write("")
+            with st.container(border=True):
+                st.markdown(
+                    f"""
+                    <div style="
+                        background: linear-gradient(90deg, #E0F2FE 0%, #EEF2FF 60%, #F8FAFC 100%);
+                        border-left: 4px solid #0284C7;
+                        padding: 12px 18px;
+                        border-radius: 10px;
+                        margin-bottom: 14px;
+                    ">
+                        <span style="font-size: 1.15rem; font-weight: 700; color: #0F172A;">⚖️ Evaluasi Perbandingan Antar TO & Perhitungan Menuju Target UTBK</span><br>
+                        <span style="font-size: 0.86rem; color: #475569;">
+                            Subjek Aktif: <b style="color:#0F172A;">{html.escape(sel_siswa)}</b> &bull; Total Seri TO Tersedia: <b style="color:#0F172A;">{len(urutan_to)} seri</b>
+                        </span>
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
+
+                ev_c1, ev_c2, ev_c3, ev_c4 = st.columns([1.3, 1.4, 1.0, 1.0])
+                with ev_c1:
+                    idx_default_eval = len(urutan_to) - 1
+                    sel_to_eval = st.selectbox(
+                        "1. Seri TO Evaluasi (Utama)",
+                        options=urutan_to,
+                        index=idx_default_eval,
+                        key="eval_to_utama"
+                    )
+
+                idx_eval_pos = urutan_to.index(sel_to_eval)
+                to_sebelumnya_list = urutan_to[:idx_eval_pos]
+                opsi_pembanding = []
+                if len(to_sebelumnya_list) > 0:
+                    opsi_pembanding.append("Rata-rata Semua TO Sebelumnya")
+                    opsi_pembanding.extend(reversed(to_sebelumnya_list))
+                lainnya_list = [t for t in urutan_to if t != sel_to_eval and t not in to_sebelumnya_list]
+                opsi_pembanding.extend(lainnya_list)
+
+                with ev_c2:
+                    if opsi_pembanding:
+                        # Default ke TO tepat sebelum sel_to_eval jika ada
+                        default_idx_cmp = 1 if (len(to_sebelumnya_list) >= 1 and len(opsi_pembanding) > 1) else 0
+                        sel_to_pembanding = st.selectbox(
+                            "2. Seri TO Pembanding (Sebelumnya)",
+                            options=opsi_pembanding,
+                            index=default_idx_cmp,
+                            key="eval_to_pembanding"
+                        )
+                    else:
+                        sel_to_pembanding = None
+                        st.selectbox(
+                            "2. Seri TO Pembanding (Sebelumnya)",
+                            options=["(Baru tersedia 1 seri TO)"],
+                            disabled=True,
+                            key="eval_to_pembanding_empty"
+                        )
+
+                with ev_c3:
+                    target_utbk_val = st.number_input(
+                        "3. Target Skor UTBK",
+                        min_value=400.0,
+                        max_value=1000.0,
+                        value=saved_target_default,
+                        step=5.0,
+                        key="input_target_utbk_val"
+                    )
+                    if round(float(target_utbk_val), 2) != round(saved_target_default, 2):
+                        set_setting("utbk_target_score", str(round(float(target_utbk_val), 2)))
+
+                with ev_c4:
+                    sisa_to_target = st.number_input(
+                        "4. Sisa Seri TO",
+                        min_value=1,
+                        max_value=20,
+                        value=3,
+                        step=1,
+                        help="Perkiraan jumlah Try Out tersisa sebelum hari-H UTBK",
+                        key="input_sisa_to_target"
+                    )
+
+            df_eval_cur = filtered_df[filtered_df["nama_to"] == sel_to_eval].copy()
+            skor_eval_mean = float(df_eval_cur["total_utbk"].mean())
+
+            has_comparison = sel_to_pembanding is not None and len(urutan_to) >= 2
+            if has_comparison:
+                if sel_to_pembanding == "Rata-rata Semua TO Sebelumnya":
+                    df_eval_base = filtered_df[filtered_df["nama_to"].isin(to_sebelumnya_list)].copy()
+                    label_base = f"Rata-rata {len(to_sebelumnya_list)} TO Sebelumnya"
+                else:
+                    df_eval_base = filtered_df[filtered_df["nama_to"] == sel_to_pembanding].copy()
+                    label_base = sel_to_pembanding
+                skor_base_mean = float(df_eval_base["total_utbk"].mean())
+                delta_utama = skor_eval_mean - skor_base_mean
+                pct_utama = (delta_utama / skor_base_mean * 100.0) if skor_base_mean > 0 else 0.0
+            else:
+                df_eval_base = pd.DataFrame()
+                label_base = "-"
+                skor_base_mean = skor_eval_mean
+                delta_utama = 0.0
+                pct_utama = 0.0
+
+            # Hitung laju pertumbuhan historis rata-rata per seri TO sampai sel_to_eval
+            urutan_sampai_eval = urutan_to[:idx_eval_pos + 1]
+            seri_means_hist = [
+                float(filtered_df[filtered_df["nama_to"] == t]["total_utbk"].mean())
+                for t in urutan_sampai_eval
+            ]
+            if len(seri_means_hist) >= 2:
+                avg_growth_per_to = (seri_means_hist[-1] - seri_means_hist[0]) / (len(seri_means_hist) - 1)
+            else:
+                avg_growth_per_to = 0.0
+
+            # Analisis per sub-tes (Evaluasi vs Pembanding vs Target)
+            komparasi_rows = []
+            sub_deltas = []
+            for col_db, label_sub in utbk_labels.items():
+                v_cur = float(df_eval_cur[col_db].mean())
+                v_base = float(df_eval_base[col_db].mean()) if has_comparison and not df_eval_base.empty else v_cur
+                d_sub = v_cur - v_base
+                p_sub = (d_sub / v_base * 100.0) if (has_comparison and v_base > 0) else 0.0
+                gap_sub = target_utbk_val - v_cur
+                req_per_to_sub = max(0.0, gap_sub) / float(sisa_to_target)
+
+                if not has_comparison:
+                    st_eval = "📌 Baseline"
+                elif d_sub >= 15:
+                    st_eval = "🚀 Naik Signifikan"
+                elif d_sub > 0.01:
+                    st_eval = "📈 Meningkat"
+                elif abs(d_sub) <= 0.01:
+                    st_eval = "➖ Stagnan"
+                else:
+                    st_eval = "⚠️ Turun"
+
+                sub_deltas.append((label_sub, col_db, v_cur, v_base, d_sub, gap_sub))
+                komparasi_rows.append({
+                    "Sub-tes / Komponen": label_sub,
+                    f"Pembanding ({label_base})": round(v_base, 2) if has_comparison else "-",
+                    f"Evaluasi ({sel_to_eval})": round(v_cur, 2),
+                    "Selisih (Delta)": f"{d_sub:+.2f}" if has_comparison else "-",
+                    "Perubahan (%)": f"{p_sub:+.1f}%" if has_comparison else "-",
+                    "Target": round(float(target_utbk_val), 2),
+                    "Gap Target": f"{gap_sub:+.2f}" if gap_sub <= 0 else f"-{gap_sub:.2f}",
+                    "Wajib / Sisa TO": f"+{req_per_to_sub:.2f}" if gap_sub > 0 else "0 (Tercapai)",
+                    "Status": st_eval
+                })
+
+            # Tambahkan baris total rata-rata UTBK di bagian atas tabel
+            gap_utama = target_utbk_val - skor_eval_mean
+            req_per_to_utama = max(0.0, gap_utama) / float(sisa_to_target)
+            row_total_eval = {
+                "Sub-tes / Komponen": "⭐ RATA-RATA SKOR UTBK",
+                f"Pembanding ({label_base})": round(skor_base_mean, 2) if has_comparison else "-",
+                f"Evaluasi ({sel_to_eval})": round(skor_eval_mean, 2),
+                "Selisih (Delta)": f"{delta_utama:+.2f}" if has_comparison else "-",
+                "Perubahan (%)": f"{pct_utama:+.1f}%" if has_comparison else "-",
+                "Target": round(float(target_utbk_val), 2),
+                "Gap Target": f"{abs(gap_utama):.2f} (Surplus)" if gap_utama <= 0 else f"-{gap_utama:.2f}",
+                "Wajib / Sisa TO": f"+{req_per_to_utama:.2f}" if gap_utama > 0 else "0 (Tercapai)",
+                "Status": (
+                    "📌 Baseline" if not has_comparison
+                    else ("📈 Meningkat" if delta_utama > 0 else ("⚠️ Turun" if delta_utama < 0 else "➖ Stagnan"))
+                )
+            }
+            df_tabel_komparasi = pd.DataFrame([row_total_eval] + komparasi_rows)
+
+            st.write("")
+            # --- BAGIAN A: KARTU KPI PERBANDINGAN TO ---
+            st.markdown(f"#### 1️⃣ Ringkasan Perbandingan: `{sel_to_eval}` vs `{label_base}`")
+            ek1, ek2, ek3, ek4 = st.columns(4)
+
+            with ek1:
+                warna_delta = "#059669" if delta_utama > 0 else ("#E11D48" if delta_utama < 0 else "#64748B")
+                sub_delta_txt = (
+                    f"{delta_utama:+.2f} poin ({pct_utama:+.1f}%) dari {skor_base_mean:.2f}"
+                    if has_comparison else "Belum ada TO pembanding"
+                )
+                st.markdown(f"""
+                    <div class="kpi-card">
+                        <div class="kpi-label">Skor {html.escape(sel_to_eval)}</div>
+                        <div class="kpi-value" style="color:#0284C7;">{skor_eval_mean:.2f}</div>
+                        <div class="kpi-sub" style="color:{warna_delta};">{html.escape(sub_delta_txt)}</div>
+                    </div>
+                """, unsafe_allow_html=True)
+
+            with ek2:
+                warna_growth = "#059669" if avg_growth_per_to > 0 else ("#E11D48" if avg_growth_per_to < 0 else "#64748B")
+                st.markdown(f"""
+                    <div class="kpi-card">
+                        <div class="kpi-label">Laju Kenaikan Historis</div>
+                        <div class="kpi-value" style="color:{warna_growth};">{avg_growth_per_to:+.2f} <span style="font-size:0.85rem; font-weight:600;">/ TO</span></div>
+                        <div class="kpi-sub" style="color:#64748B;">Rata-rata lintas {len(urutan_sampai_eval)} seri TO</div>
+                    </div>
+                """, unsafe_allow_html=True)
+
+            best_sub_item = max(sub_deltas, key=lambda x: x[4]) if has_comparison else max(sub_deltas, key=lambda x: x[2])
+            worst_sub_item = min(sub_deltas, key=lambda x: x[4]) if has_comparison else min(sub_deltas, key=lambda x: x[2])
+
+            with ek3:
+                if has_comparison:
+                    st.markdown(f"""
+                        <div class="kpi-card">
+                            <div class="kpi-label">Lonjakan Sub-tes Tertinggi</div>
+                            <div class="kpi-value" style="color:#059669; font-size:1.15rem;">{html.escape(best_sub_item[0])}</div>
+                            <div class="kpi-sub">{best_sub_item[4]:+.2f} poin ({best_sub_item[3]:.1f} → {best_sub_item[2]:.1f})</div>
+                        </div>
+                    """, unsafe_allow_html=True)
+                else:
+                    st.markdown(f"""
+                        <div class="kpi-card">
+                            <div class="kpi-label">Sub-tes Terkuat</div>
+                            <div class="kpi-value" style="color:#059669; font-size:1.15rem;">{html.escape(best_sub_item[0])}</div>
+                            <div class="kpi-sub">Skor: {best_sub_item[2]:.2f}</div>
+                        </div>
+                    """, unsafe_allow_html=True)
+
+            with ek4:
+                if has_comparison:
+                    w_col_4 = "#E11D48" if worst_sub_item[4] < 0 else "#D97706"
+                    st.markdown(f"""
+                        <div class="kpi-card">
+                            <div class="kpi-label">Sub-tes Perlu Perhatian</div>
+                            <div class="kpi-value" style="color:{w_col_4}; font-size:1.15rem;">{html.escape(worst_sub_item[0])}</div>
+                            <div class="kpi-sub" style="color:{w_col_4};">{worst_sub_item[4]:+.2f} poin ({worst_sub_item[3]:.1f} → {worst_sub_item[2]:.1f})</div>
+                        </div>
+                    """, unsafe_allow_html=True)
+                else:
+                    st.markdown(f"""
+                        <div class="kpi-card">
+                            <div class="kpi-label">Sub-tes Terendah</div>
+                            <div class="kpi-value" style="color:#D97706; font-size:1.15rem;">{html.escape(worst_sub_item[0])}</div>
+                            <div class="kpi-sub" style="color:#D97706;">Skor: {worst_sub_item[2]:.2f}</div>
+                        </div>
+                    """, unsafe_allow_html=True)
+
+            st.write("")
+            # --- BAGIAN B: PERHITUNGAN & PROYEKSI MENUJU TARGET ---
+            st.markdown(f"#### 2️⃣ Perhitungan & Proyeksi Menuju Target UTBK (`{target_utbk_val:g}`)")
+            with st.container(border=True):
+                pct_pencapaian = min(100.0, max(0.0, (skor_eval_mean / target_utbk_val * 100.0) if target_utbk_val > 0 else 0.0))
+                bar_color = "#059669" if gap_utama <= 0 else ("#0284C7" if pct_pencapaian >= 85 else "#F59E0B")
+
+                if gap_utama <= 0:
+                    status_banner_txt = f"🎉 Target {target_utbk_val:g} Sudah Tercapai! (Surplus +{abs(gap_utama):.2f} poin)"
+                    estimasi_txt = "Target terlampaui pada seri evaluasi ini"
+                else:
+                    status_banner_txt = f"🎯 Kurang {gap_utama:.2f} poin lagi menuju Target {target_utbk_val:g} ({pct_pencapaian:.1f}% tercapai)"
+                    if avg_growth_per_to > 0.05:
+                        est_seri = math.ceil(gap_utama / avg_growth_per_to)
+                        estimasi_txt = f"± {est_seri} seri TO lagi (dengan laju historis {avg_growth_per_to:+.2f} poin/TO)"
+                    elif has_comparison:
+                        estimasi_txt = "Laju historis belum positif — perlu akselerasi sub-tes prioritas"
+                    else:
+                        estimasi_txt = "Butuh minimal 2 seri TO untuk proyeksi laju otomatis"
+
+                st.markdown(
+                    f"""
+                    <div class="target-progress-wrap">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                            <span style="font-weight:700; font-size:0.95rem; color:#0F172A;">{html.escape(status_banner_txt)}</span>
+                            <span style="font-weight:700; font-size:0.85rem; color:#0369A1;">Skor Saat Ini: {skor_eval_mean:.2f} / {target_utbk_val:g}</span>
+                        </div>
+                        <div class="target-progress-track">
+                            <div class="target-progress-fill" style="width:{pct_pencapaian:.1f}%; background:{bar_color};"></div>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:#475569; flex-wrap:wrap; gap:6px;">
+                            <span>Progres Capaian: <b>{pct_pencapaian:.1f}%</b></span>
+                            <span>Estimasi Waktu Tercapai: <b>{html.escape(estimasi_txt)}</b></span>
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
+
+                tk1, tk2, tk3, tk4 = st.columns(4)
+                with tk1:
+                    st.markdown(f"""
+                        <div class="kpi-card">
+                            <div class="kpi-label">Gap / Selisih ke Target</div>
+                            <div class="kpi-value" style="color:{'#059669' if gap_utama <= 0 else '#E11D48'};">
+                                {'0.00' if gap_utama <= 0 else f'-{gap_utama:.2f}'}
+                            </div>
+                            <div class="kpi-sub" style="color:#64748B;">
+                                {'Surplus +' + f'{abs(gap_utama):.2f}' if gap_utama <= 0 else 'Poin yang harus dikejar'}
+                            </div>
+                        </div>
+                    """, unsafe_allow_html=True)
+                with tk2:
+                    st.markdown(f"""
+                        <div class="kpi-card">
+                            <div class="kpi-label">Target Kenaikan / Sisa TO</div>
+                            <div class="kpi-value" style="color:#0284C7;">+{req_per_to_utama:.2f}</div>
+                            <div class="kpi-sub" style="color:#64748B;">Rata-rata wajib per TO ({sisa_to_target} TO)</div>
+                        </div>
+                    """, unsafe_allow_html=True)
+                with tk3:
+                    total_poin_subtes_kurang = sum(max(0.0, x[5]) for x in sub_deltas)
+                    st.markdown(f"""
+                        <div class="kpi-card">
+                            <div class="kpi-label">Akumulasi Gap 7 Sub-tes</div>
+                            <div class="kpi-value" style="color:#6366F1;">{total_poin_subtes_kurang:.1f}</div>
+                            <div class="kpi-sub" style="color:#64748B;">Total defisit poin lintas 7 sub-tes</div>
+                        </div>
+                    """, unsafe_allow_html=True)
+                with tk4:
+                    sub_terjauh = max(sub_deltas, key=lambda x: x[5])
+                    st.markdown(f"""
+                        <div class="kpi-card">
+                            <div class="kpi-label">Prioritas Utama Penguatan</div>
+                            <div class="kpi-value" style="color:#D97706; font-size:1.15rem;">{html.escape(sub_terjauh[0])}</div>
+                            <div class="kpi-sub" style="color:#D97706;">
+                                {'Sudah di atas target' if sub_terjauh[5] <= 0 else f'Gap -{sub_terjauh[5]:.2f} poin dari {target_utbk_val:g}'}
+                            </div>
+                        </div>
+                    """, unsafe_allow_html=True)
+
+            st.write("")
+            # --- GRAFIK KOMPARASI & TABEL DETAIL ---
+            col_cmp_chart, col_cmp_tbl = st.columns([1.15, 1.35])
+            with col_cmp_chart:
+                with st.container(border=True):
+                    st.markdown("##### 📊 Grafik Perbandingan Sub-tes vs Target")
+                    fig_cmp = go.Figure()
+                    sub_names_short = [utbk_labels[c] for c in SUB_UTBK_COLS]
+                    vals_cur_list = [float(df_eval_cur[c].mean()) for c in SUB_UTBK_COLS]
+
+                    if has_comparison and not df_eval_base.empty:
+                        vals_base_list = [float(df_eval_base[c].mean()) for c in SUB_UTBK_COLS]
+                        fig_cmp.add_trace(go.Bar(
+                            name=label_base,
+                            x=sub_names_short,
+                            y=vals_base_list,
+                            marker_color="#94A3B8",
+                            text=[f"{v:.0f}" for v in vals_base_list],
+                            textposition="outside"
+                        ))
+
+                    fig_cmp.add_trace(go.Bar(
+                        name=sel_to_eval,
+                        x=sub_names_short,
+                        y=vals_cur_list,
+                        marker_color="#0284C7",
+                        text=[f"{v:.0f}" for v in vals_cur_list],
+                        textposition="outside"
+                    ))
+
+                    fig_cmp.add_hline(
+                        y=target_utbk_val,
+                        line_dash="dash",
+                        line_color="#059669",
+                        line_width=2,
+                        annotation_text=f"Target ({target_utbk_val:g})",
+                        annotation_position="top left",
+                        annotation_font=dict(color="#059669", size=11)
+                    )
+
+                    fig_cmp.update_layout(
+                        barmode="group",
+                        xaxis_title="Sub-tes UTBK",
+                        yaxis_title="Skor",
+                        yaxis=dict(range=[0, max(920, target_utbk_val + 80, max(vals_cur_list) + 80)]),
+                        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+                    )
+                    fig_cmp = terapkan_gaya_plotly(fig_cmp, height=415, is_pie=False)
+                    st.plotly_chart(fig_cmp, use_container_width=True)
+
+            with col_cmp_tbl:
+                with st.container(border=True):
+                    st.markdown("##### 📋 Tabel Evaluasi Perbandingan & Kebutuhan Poin Target")
+                    render_tabel_tanpa_garis(
+                        df_tabel_komparasi,
+                        height=415,
+                        right_cols=[
+                            f"Pembanding ({label_base})",
+                            f"Evaluasi ({sel_to_eval})",
+                            "Selisih (Delta)",
+                            "Perubahan (%)",
+                            "Target",
+                            "Gap Target",
+                            "Wajib / Sisa TO"
+                        ],
+                        accent_cols=[f"Evaluasi ({sel_to_eval})", "Selisih (Delta)", "Wajib / Sisa TO"],
+                        muted_cols=["Target"]
+                    )
+
+            # --- KALKULATOR SIMULASI TARGET ("WHAT-IF") ---
+            st.write("")
+            with st.container(border=True):
+                st.markdown("##### 🧮 Simulasi Peningkatan Skor Sub-tes Menuju Target (*What-If Calculator*)")
+                st.caption(
+                    f"Geser target kenaikan poin tiap sub-tes dari skor **{sel_to_eval}** ({skor_eval_mean:.2f}) "
+                    f"untuk mensimulasikan kombinasi nilai yang menembus target **{target_utbk_val:g}**."
+                )
+
+                sim_cols_1 = st.columns(4)
+                sim_cols_2 = st.columns(4)
+                all_sim_cols = sim_cols_1 + sim_cols_2[:3]
+                sim_scores = {}
+
+                for idx_s, (col_db, label_sub) in enumerate(utbk_labels.items()):
+                    base_sub_val = round(float(df_eval_cur[col_db].mean()), 2)
+                    with all_sim_cols[idx_s]:
+                        sim_scores[col_db] = st.number_input(
+                            f"{label_sub} (Saat ini: {base_sub_val:g})",
+                            min_value=0.0,
+                            max_value=1000.0,
+                            value=base_sub_val,
+                            step=5.0,
+                            key=f"sim_input_{sel_to_eval}_{col_db}"
+                        )
+
+                sim_avg_new = round(sum(sim_scores.values()) / 7.0, 2)
+                sim_diff_from_cur = sim_avg_new - skor_eval_mean
+                sim_gap_target = target_utbk_val - sim_avg_new
+
+                with sim_cols_2[3]:
+                    st.markdown(f"""
+                        <div class="kpi-card" style="background:#EFF6FF; border-color:#93C5FD;">
+                            <div class="kpi-label">Hasil Simulasi UTBK</div>
+                            <div class="kpi-value" style="color:{'#059669' if sim_gap_target <= 0 else '#0284C7'};">{sim_avg_new:.2f}</div>
+                            <div class="kpi-sub" style="color:{'#059669' if sim_gap_target <= 0 else '#D97706'};">
+                                {f'🎉 Target tercapai (+{abs(sim_gap_target):.2f})' if sim_gap_target <= 0 else f'Naik {sim_diff_from_cur:+.2f} | Kurang {sim_gap_target:.2f}'}
+                            </div>
+                        </div>
+                    """, unsafe_allow_html=True)
+
+            # --- TABEL PERBANDINGAN PER SISWA (JIKA FILTER = SEMUA SISWA) ---
+            if sel_siswa == "Semua Siswa" and has_comparison and not df_eval_base.empty:
+                st.write("")
+                with st.container(border=True):
+                    st.markdown(f"##### 🏆 Peringkat Perkembangan Siswa ({sel_to_eval} vs {sel_to_pembanding})")
+                    st.caption("Menampilkan perbandingan skor tiap siswa yang mengikuti kedua seri TO tersebut.")
+
+                    cur_stu = df_eval_cur.groupby(["nis", "nama"], as_index=False)["total_utbk"].mean().rename(
+                        columns={"total_utbk": "Skor Evaluasi"}
+                    )
+                    base_stu = df_eval_base.groupby(["nis", "nama"], as_index=False)["total_utbk"].mean().rename(
+                        columns={"total_utbk": "Skor Pembanding"}
+                    )
+                    merged_stu = pd.merge(cur_stu, base_stu, on=["nis", "nama"], how="inner")
+
+                    if merged_stu.empty:
+                        st.info("Tidak ada siswa yang memiliki record di kedua seri TO tersebut secara bersamaan.")
+                    else:
+                        merged_stu["Selisih (Delta)"] = merged_stu["Skor Evaluasi"] - merged_stu["Skor Pembanding"]
+                        merged_stu["Gap ke Target"] = merged_stu["Skor Evaluasi"].apply(
+                            lambda v: f"Tercapai (+{v - target_utbk_val:.2f})" if v >= target_utbk_val else f"-{target_utbk_val - v:.2f}"
+                        )
+                        merged_stu = merged_stu.sort_values(by="Selisih (Delta)", ascending=False).reset_index(drop=True)
+                        merged_stu.insert(0, "No.", [str(i) for i in range(1, len(merged_stu) + 1)])
+                        merged_stu["Skor Pembanding"] = merged_stu["Skor Pembanding"].apply(lambda x: f"{x:.2f}")
+                        merged_stu["Skor Evaluasi"] = merged_stu["Skor Evaluasi"].apply(lambda x: f"{x:.2f}")
+                        merged_stu["Selisih (Delta)"] = merged_stu["Selisih (Delta)"].apply(lambda x: f"{x:+.2f}")
+                        merged_stu.columns = [
+                            "No.", "NIS", "Nama Siswa",
+                            f"Skor {sel_to_eval}", f"Skor {label_base}",
+                            "Selisih (Delta)", f"Jarak Target ({target_utbk_val:g})"
+                        ]
+                        render_tabel_tanpa_garis(
+                            merged_stu,
+                            height=360,
+                            right_cols=[f"Skor {sel_to_eval}", f"Skor {label_base}", "Selisih (Delta)", f"Jarak Target ({target_utbk_val:g})"],
+                            accent_cols=[f"Skor {sel_to_eval}", "Selisih (Delta)"],
+                            muted_cols=["No.", "NIS"]
+                        )
+
         with tab_utbk:
             st.write("")
             label_to_grafik = ", ".join(urutan_to)
+            active_target_line = float(st.session_state.get("input_target_utbk_val", saved_target_default))
 
             pilihan_skala_y = st.radio(
                 "Tampilan Zona Warna Sumbu-Y:",
@@ -2967,7 +3489,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
                         border-radius: 10px;
                         margin-bottom: 12px;
                     ">
-                        <span style="font-size: 1.08rem; font-weight: 700; color: #0F172A;">📈 Tren Rata-Rata / Total Skor UTBK</span><br>
+                        <span style="font-size: 1.08rem; font-weight: 700; color: #0F172A;">📈 Tren Rata-Rata / Total Skor UTBK vs Target ({active_target_line:g})</span><br>
                         <span style="font-size: 0.84rem; color: #475569;">
                             Seri TO Ditampilkan: <b style="color:#0F172A;">{html.escape(label_to_grafik)}</b> &bull; Jenis: <b style="color:#0F172A;">{html.escape(sel_jenis_to)}</b>
                         </span>
@@ -2992,11 +3514,20 @@ if menu == "📊 Dashboard & Grafik Nilai":
                     line=dict(width=2.8),
                     marker=dict(size=8.5, line=dict(width=1.6, color="#FFFFFF"))
                 )
+                fig_total.add_hline(
+                    y=active_target_line,
+                    line_dash="dash",
+                    line_color="#059669",
+                    line_width=2,
+                    annotation_text=f"Target UTBK ({active_target_line:g})",
+                    annotation_position="top left",
+                    annotation_font=dict(color="#059669", size=11)
+                )
                 fig_total.update_layout(xaxis_title="Pelaksanaan TO", yaxis_title="Total Skor UTBK")
                 fig_total = terapkan_gaya_plotly(fig_total, height=450, is_pie=False)
                 fig_total = terapkan_zona_skor_grafik(
                     fig_total,
-                    df_grafik_total['total_utbk'].tolist(),
+                    df_grafik_total['total_utbk'].tolist() + [active_target_line],
                     mode_skala=mode_skala_y
                 )
                 st.plotly_chart(fig_total, use_container_width=True)
@@ -3046,6 +3577,15 @@ if menu == "📊 Dashboard & Grafik Nilai":
                 fig_utbk_sub.update_traces(
                     line=dict(width=2.5),
                     marker=dict(size=7.5, line=dict(width=1.4, color="#FFFFFF"))
+                )
+                fig_utbk_sub.add_hline(
+                    y=active_target_line,
+                    line_dash="dash",
+                    line_color="#059669",
+                    line_width=1.8,
+                    annotation_text=f"Target ({active_target_line:g})",
+                    annotation_position="top left",
+                    annotation_font=dict(color="#059669", size=11)
                 )
                 fig_utbk_sub.update_layout(xaxis_title="Pelaksanaan TO", yaxis_title="Skor Sub-tes", hovermode="x unified")
                 fig_utbk_sub = terapkan_gaya_plotly(fig_utbk_sub, height=460, is_pie=False)
