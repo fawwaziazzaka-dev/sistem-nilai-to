@@ -32,20 +32,17 @@ st.markdown("""
         color-scheme: light;
     }
 
-    /* 60% DOMINANT: Latar belakang biru tenang, terang & tipis */
     html, body, [class*="css"], .stApp {
         font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
         background: linear-gradient(180deg, #F3F9FF 0%, #EBF4FE 100%) !important;
         color: #1E293B !important;
     }
 
-    /* Top Header Bar transparan selaras latar */
     [data-testid="stHeader"] {
         background-color: rgba(243, 249, 255, 0.85) !important;
         backdrop-filter: blur(6px);
     }
 
-    /* Ruang bernapas (Whitespace & 8-pt Grid System) */
     .block-container {
         padding-top: 1.75rem !important;
         padding-bottom: 3rem !important;
@@ -54,7 +51,6 @@ st.markdown("""
         max-width: 1480px;
     }
 
-    /* Sidebar: Biru es lembut sedikit lebih tegas untuk pemisah navigasi */
     [data-testid="stSidebar"] {
         background-color: #E3EFFC !important;
         border-right: 1px solid #C8DDF5;
@@ -63,7 +59,6 @@ st.markdown("""
         color: #1E293B;
     }
 
-    /* 30% SECONDARY SURFACE: Kartu putih bersih untuk grafik & ringkasan */
     [data-testid="stVerticalBlockBorderWrapper"] {
         background-color: #FFFFFF !important;
         border: 1px solid #D2E4F8 !important;
@@ -78,7 +73,6 @@ st.markdown("""
         box-shadow: 0 12px 28px -8px rgba(14, 116, 144, 0.11);
     }
 
-    /* Tipografi Judul & Label */
     h1, h2, h3, h4, h5, h6 {
         color: #0F172A !important;
     }
@@ -86,7 +80,6 @@ st.markdown("""
         color: #334155;
     }
 
-    /* Header Banner Utama */
     .dashboard-header {
         background: linear-gradient(120deg, #E0F2FE 0%, #DBEAFE 55%, #EFF6FF 100%);
         border: 1px solid #BAE6FD;
@@ -109,7 +102,28 @@ st.markdown("""
         margin-bottom: 0;
     }
 
-    /* Styling Tabs yang Bersih & Modern */
+    .empty-state-box {
+        background: linear-gradient(135deg, #FFFFFF 0%, #F0F9FF 100%);
+        border: 1.5px dashed #7DD3FC;
+        border-radius: 18px;
+        padding: 2.5rem 2rem;
+        text-align: center;
+        margin-top: 0.5rem;
+    }
+    .empty-state-title {
+        font-size: 1.3rem;
+        font-weight: 700;
+        color: #0F172A;
+        margin-bottom: 0.45rem;
+    }
+    .empty-state-desc {
+        font-size: 0.92rem;
+        color: #475569;
+        max-width: 640px;
+        margin: 0 auto 1rem auto;
+        line-height: 1.55;
+    }
+
     .stTabs [data-baseweb="tab-list"] {
         gap: 8px;
         background-color: #DFEEFD;
@@ -142,7 +156,6 @@ st.markdown("""
         display: none;
     }
 
-    /* Input & Selectbox agar selaras dengan tema terang */
     [data-baseweb="select"] > div,
     [data-baseweb="input"] > div {
         background-color: #F8FBFF !important;
@@ -150,7 +163,6 @@ st.markdown("""
         color: #0F172A !important;
     }
 
-    /* Kartu KPI Kustom */
     .kpi-card {
         background: #F6FAFF;
         border: 1px solid #D6E7FA;
@@ -180,7 +192,6 @@ st.markdown("""
         font-weight: 600;
     }
 
-    /* Badge Sub-tes & Status Sync */
     .subtest-badge {
         display: inline-block;
         background: #E0F2FE;
@@ -204,18 +215,7 @@ st.markdown("""
         padding: 3px 11px;
         border-radius: 999px;
     }
-    .sync-pill-off {
-        display: inline-block;
-        background: #F1F5F9;
-        color: #475569;
-        border: 1px solid #CBD5E1;
-        font-size: 0.78rem;
-        font-weight: 600;
-        padding: 3px 11px;
-        border-radius: 999px;
-    }
 
-    /* SEMUA TABEL TANPA GARIS (BORDERLESS & CLEAN) */
     [data-testid="stDataFrame"],
     [data-testid="stTable"] {
         border: none !important;
@@ -308,7 +308,6 @@ st.markdown("""
         color: #0F172A;
     }
 
-    /* Divider lembut */
     hr {
         border-color: #CFE2F7 !important;
         margin-top: 1.5rem !important;
@@ -317,7 +316,6 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# KONFIGURASI RENTANG KETERCAPAIAN SKOR SKALA 50
 URUTAN_KATEGORI = [
     "≥ 800",
     "750 - 799",
@@ -410,11 +408,14 @@ ALIAS_KOLOM_IMPORT = {
     "skor utbk": "total_utbk"
 }
 
+def normalisasi_kunci(val: str) -> str:
+    """Menyeragamkan huruf kecil dan spasi tunggal untuk pencocokan kunci anti-double."""
+    return re.sub(r"\s+", " ", str(val or "").strip()).lower()
+
 # ==========================================
 # FUNGSI GENERATOR LAPORAN PDF EVALUASI UTBK
 # ==========================================
 def pdf_text(val) -> str:
-    """Mensterilkan karakter Unicode agar kompatibel dengan font standar PDF (Latin-1)."""
     s = str(val)
     replacements = {
         "≥": ">=",
@@ -433,7 +434,6 @@ def pdf_text(val) -> str:
     return s.encode("latin-1", errors="replace").decode("latin-1")
 
 def buat_chart_donut_utbk_pdf(df_sumber: pd.DataFrame, label_to: str) -> io.BytesIO:
-    """Merender diagram donut utama distribusi rata-rata UTBK skala 50 ke buffer PNG."""
     s_kat = df_sumber["total_utbk"].apply(kategorikan_skor)
     vc = s_kat.value_counts()
 
@@ -486,7 +486,6 @@ def buat_chart_donut_utbk_pdf(df_sumber: pd.DataFrame, label_to: str) -> io.Byte
     return buf
 
 def buat_chart_donut_subtes_tunggal_pdf(df_sumber: pd.DataFrame, col_db: str) -> io.BytesIO:
-    """Merender diagram donut individual untuk 1 sub-tes UTBK lengkap dengan legenda jumlah & persen."""
     s_kat = df_sumber[col_db].apply(kategorikan_skor)
     vc = s_kat.value_counts()
 
@@ -533,7 +532,6 @@ def buat_chart_donut_subtes_tunggal_pdf(df_sumber: pd.DataFrame, col_db: str) ->
     return buf
 
 def buat_chart_tren_utbk_pdf(filtered_df: pd.DataFrame, urutan_to: list, utbk_labels: dict, is_single_student: bool) -> io.BytesIO:
-    """Merender 2 grafik garis UTBK: (1) Tren Rata-rata UTBK dan (2) Tren 7 Sub-tes UTBK."""
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8.4, 5.2), dpi=180)
     fig.patch.set_facecolor("#FFFFFF")
 
@@ -648,7 +646,6 @@ def gambar_kartu_subtes_pdf(
     col_db: str,
     df_capai: pd.DataFrame
 ):
-    """Menggambar 1 kartu sub-tes lengkap: Judul + Diagram Donut + Keterangan + Tabel Top 5."""
     pdf.set_fill_color(255, 255, 255)
     pdf.set_draw_color(203, 223, 245)
     pdf.rect(x_card, y_card, w_card, h_card, style="DF")
@@ -726,7 +723,6 @@ def generate_laporan_utbk_pdf(
     sel_to_fokus: str,
     utbk_labels: dict
 ) -> bytes:
-    """Menyusun dokumen PDF UTBK berisi seluruh isi tab Diagram, 7 sub-tes, tabel & grafik tren."""
     df_capai = filtered_df.copy()
     if sel_to_fokus != "Semua TO":
         df_capai = df_capai[df_capai["nama_to"] == sel_to_fokus]
@@ -1176,33 +1172,9 @@ def generate_laporan_utbk_pdf(
     return bytes(pdf.output())
 
 # ==========================================
-# FUNGSI PARSER MULTI-SHEET & SINKRONISASI GOOGLE SHEETS / DRIVE
+# FUNGSI PARSER MULTI-SHEET, DETEKSI DOUBLE & SINKRONISASI GOOGLE SHEETS
 # ==========================================
-def buat_template_df() -> pd.DataFrame:
-    """Membuat contoh DataFrame template siap unduh untuk Excel / CSV."""
-    return pd.DataFrame([
-        {
-            "nis": "SISWA-21",
-            "nama": "Contoh Nama Siswa",
-            "kategori": "Eksternal",
-            "nama_to": "TO 4",
-            "tanggal": str(date.today()),
-            "utbk_pu": 560.0,
-            "utbk_pk": 540.0,
-            "utbk_ppu": 580.0,
-            "utbk_pbm": 550.0,
-            "utbk_lit_indo": 590.0,
-            "utbk_lit_ing": 570.0,
-            "utbk_pm": 530.0,
-            "total_utbk": 0.0
-        }
-    ])
-
 def konversi_url_google_xlsx(url: str) -> tuple[str | None, str | None]:
-    """
-    Mengubah tautan Google Sheets atau file Excel di Google Drive menjadi URL unduhan .xlsx penuh
-    agar seluruh tab/sheet terbaca otomatis.
-    """
     u = url.strip()
     m_gsheet = re.search(r"docs\.google\.com/spreadsheets/d/([a-zA-Z0-9-_]+)", u)
     if m_gsheet:
@@ -1217,7 +1189,6 @@ def konversi_url_google_xlsx(url: str) -> tuple[str | None, str | None]:
     return None, None
 
 def unduh_bytes_dari_link(url: str) -> tuple[bytes | None, str | None]:
-    """Mengunduh bytes file .xlsx / .csv dari tautan Google Sheets atau Google Drive."""
     export_url, jenis = konversi_url_google_xlsx(url)
     if not export_url:
         return None, (
@@ -1246,11 +1217,7 @@ def parse_workbook_per_siswa(
     wb: openpyxl.Workbook,
     existing_df: pd.DataFrame | None = None,
     default_kategori: str = "Eksternal"
-) -> pd.DataFrame | None:
-    """
-    Membaca workbook berformat Multi-Sheet Per Siswa (1 Sheet = 1 Nama Siswa,
-    Baris = Subtes PPU/PK/LBI 1/PM/LBE/PU/PBM/LBI 2, Kolom = TO 1, TO 2, TO 3, TO 4, ...).
-    """
+) -> tuple[pd.DataFrame | None, list[str]]:
     nama_to_nis = {}
     nama_to_kat = {}
     key_to_tgl = {}
@@ -1261,7 +1228,7 @@ def parse_workbook_per_siswa(
 
     if existing_df is not None and not existing_df.empty:
         for _, r in existing_df.iterrows():
-            nm_low = str(r["nama"]).strip().lower()
+            nm_low = normalisasi_kunci(r["nama"])
             nis_str = str(r["nis"]).strip()
             nama_to_nis[nm_low] = nis_str
             nama_to_kat[nm_low] = str(r["kategori"]).strip()
@@ -1269,8 +1236,8 @@ def parse_workbook_per_siswa(
             if m_nis:
                 max_siswa_num = max(max_siswa_num, int(m_nis.group(1)))
             to_str = str(r["nama_to"]).strip()
-            to_norm_map[to_str.lower()] = to_str
-            key_to_tgl[(nm_low, to_str.lower())] = str(r["tanggal"]).strip()
+            to_norm_map[normalisasi_kunci(to_str)] = to_str
+            key_to_tgl[(nm_low, normalisasi_kunci(to_str))] = str(r["tanggal"]).strip()
 
     default_to_dates = {
         "to 1": "2026-09-01",
@@ -1282,14 +1249,16 @@ def parse_workbook_per_siswa(
 
     records = []
     matched_sheet_count = 0
+    seen_sheets_low = {}
+    catatan_double = []
 
     for sheet_name in wb.sheetnames:
         ws = wb[sheet_name]
         if ws.max_row < 2 or ws.max_column < 2:
             continue
 
-        first_cell = str(ws.cell(1, 1).value or "").strip().lower()
-        col_a_texts = [str(ws.cell(r, 1).value or "").strip().lower() for r in range(1, min(ws.max_row + 1, 15))]
+        first_cell = normalisasi_kunci(ws.cell(1, 1).value)
+        col_a_texts = [normalisasi_kunci(ws.cell(r, 1).value) for r in range(1, min(ws.max_row + 1, 15))]
         is_student_sheet = (
             "subtes" in first_cell
             or "komponen" in first_cell
@@ -1299,8 +1268,15 @@ def parse_workbook_per_siswa(
             continue
 
         matched_sheet_count += 1
-        nama_siswa = sheet_name.strip()
-        nm_low = nama_siswa.lower()
+        nama_siswa = re.sub(r"\s+", " ", sheet_name.strip())
+        nm_low = normalisasi_kunci(nama_siswa)
+
+        if nm_low in seen_sheets_low:
+            catatan_double.append(
+                f"Tab sheet siswa double terdeteksi: '{sheet_name}' (sama dengan tab '{seen_sheets_low[nm_low]}')."
+            )
+        else:
+            seen_sheets_low[nm_low] = sheet_name
 
         if nm_low in nama_to_nis:
             nis_val = nama_to_nis[nm_low]
@@ -1312,17 +1288,22 @@ def parse_workbook_per_siswa(
             kat_val = default_kategori
 
         to_cols = []
-        seen_to_low = set()
+        seen_to_low = {}
         for c in range(2, ws.max_column + 1):
             raw_h = ws.cell(1, c).value
             if raw_h is None or str(raw_h).strip() == "":
                 continue
             h_clean = re.sub(r"\s+", " ", str(raw_h).strip())
-            # Jika header kolom TO tertulis duplikat (mis. "TO 2" muncul 2x), sesuaikan otomatis ke nomor urut TO
-            if h_clean.lower() in seen_to_low:
-                h_clean = f"TO {c - 1}"
-            seen_to_low.add(h_clean.lower())
-            canonical_to = to_norm_map.get(h_clean.lower(), h_clean)
+            h_low = normalisasi_kunci(h_clean)
+            if h_low in seen_to_low:
+                h_fixed = f"TO {c - 1}"
+                catatan_double.append(
+                    f"Header kolom double pada sheet '{nama_siswa}': kolom '{h_clean}' muncul 2x — otomatis dibaca sebagai '{h_fixed}'."
+                )
+                h_clean = h_fixed
+                h_low = normalisasi_kunci(h_clean)
+            seen_to_low[h_low] = c
+            canonical_to = to_norm_map.get(h_low, h_clean)
             to_cols.append((c, canonical_to))
 
         for c_idx, nama_to_val in to_cols:
@@ -1339,7 +1320,7 @@ def parse_workbook_per_siswa(
             }
 
             for r_idx in range(2, ws.max_row + 1):
-                lbl = str(ws.cell(r_idx, 1).value or "").strip().lower()
+                lbl = normalisasi_kunci(ws.cell(r_idx, 1).value)
                 if not lbl or "total" in lbl or "rata" in lbl or "komposit" in lbl or "pembobotan" in lbl:
                     continue
 
@@ -1398,8 +1379,8 @@ def parse_workbook_per_siswa(
             tot_utbk = round((pu + pk + ppu + pbm + lit_indo + lit_ing + pm) / 7.0, 2)
 
             tgl_val = key_to_tgl.get(
-                (nm_low, nama_to_val.lower()),
-                default_to_dates.get(nama_to_val.lower(), str(date.today()))
+                (nm_low, normalisasi_kunci(nama_to_val)),
+                default_to_dates.get(normalisasi_kunci(nama_to_val), str(date.today()))
             )
 
             records.append({
@@ -1419,13 +1400,26 @@ def parse_workbook_per_siswa(
             })
 
     if matched_sheet_count == 0 or not records:
-        return None
-    return pd.DataFrame(records)
+        return None, catatan_double
 
-def proses_dataframe_import(df_mentah: pd.DataFrame, pertahankan_id: bool = False) -> tuple[pd.DataFrame | None, str | None]:
-    """Menormalisasi header kolom format tabel datar, tipe data, dan menghitung rata-rata UTBK otomatis."""
+    df_res = pd.DataFrame(records)
+    df_res["_k_nama"] = df_res["nama"].apply(normalisasi_kunci)
+    df_res["_k_to"] = df_res["nama_to"].apply(normalisasi_kunci)
+    dup_mask = df_res.duplicated(subset=["_k_nama", "_k_to"], keep="last")
+    if dup_mask.any():
+        for _, r_dup in df_res[dup_mask].iterrows():
+            catatan_double.append(
+                f"Record double di dalam file untuk **{r_dup['nama']}** ({r_dup['nama_to']}) otomatis digabung (diambil data terakhir)."
+            )
+        df_res = df_res[~dup_mask].copy()
+    df_res = df_res.drop(columns=["_k_nama", "_k_to"]).reset_index(drop=True)
+
+    return df_res, catatan_double
+
+def proses_dataframe_import(df_mentah: pd.DataFrame, pertahankan_id: bool = False) -> tuple[pd.DataFrame | None, str | None, list[str]]:
+    catatan_double = []
     if df_mentah is None or df_mentah.empty:
-        return None, "File atau sheet yang dimuat kosong."
+        return None, "File atau sheet yang dimuat kosong.", catatan_double
 
     df_clean = df_mentah.copy()
     new_cols = []
@@ -1441,7 +1435,7 @@ def proses_dataframe_import(df_mentah: pd.DataFrame, pertahankan_id: bool = Fals
         return None, (
             f"Format sheet tidak dikenali. Kolom wajib `{', '.join(kurang)}` tidak ditemukan "
             "dan struktur multi-sheet per siswa (`Subtes / Komponen` di kolom A) juga tidak terdeteksi."
-        )
+        ), catatan_double
 
     has_id = pertahankan_id and ("id" in df_clean.columns)
     if has_id:
@@ -1471,7 +1465,7 @@ def proses_dataframe_import(df_mentah: pd.DataFrame, pertahankan_id: bool = Fals
     df_clean = df_clean[(df_clean["nis"] != "") & (df_clean["nama"] != "") & (df_clean["nama_to"] != "")]
 
     if df_clean.empty:
-        return None, "Tidak ada baris valid yang memiliki NIS, Nama Siswa, dan Seri TO."
+        return None, "Tidak ada baris valid yang memiliki NIS, Nama Siswa, dan Seri TO.", catatan_double
 
     df_clean["kategori"] = (
         df_clean["kategori"]
@@ -1497,7 +1491,18 @@ def proses_dataframe_import(df_mentah: pd.DataFrame, pertahankan_id: bool = Fals
         .astype("float64")
     )
 
-    return df_clean.reset_index(drop=True), None
+    df_clean["_k_nama"] = df_clean["nama"].apply(normalisasi_kunci)
+    df_clean["_k_to"] = df_clean["nama_to"].apply(normalisasi_kunci)
+    dup_mask = df_clean.duplicated(subset=["_k_nama", "_k_to"], keep="last")
+    if dup_mask.any():
+        for _, r_dup in df_clean[dup_mask].iterrows():
+            catatan_double.append(
+                f"Baris double di dalam file untuk **{r_dup['nama']}** ({r_dup['nama_to']}) otomatis digabung (diambil baris terakhir)."
+            )
+        df_clean = df_clean[~dup_mask].copy()
+    df_clean = df_clean.drop(columns=["_k_nama", "_k_to"]).reset_index(drop=True)
+
+    return df_clean, None, catatan_double
 
 def parse_bytes_spreadsheet(
     raw_bytes: bytes,
@@ -1505,27 +1510,21 @@ def parse_bytes_spreadsheet(
     existing_df: pd.DataFrame | None = None,
     pertahankan_id: bool = False,
     sheet_pilihan: str | None = None
-) -> tuple[pd.DataFrame | None, str | None, str]:
-    """
-    Membaca file bytes (.xlsx / .xls / .csv) dan otomatis mendeteksi apakah menggunakan:
-    - Format Multi-Sheet Per Siswa (1 Sheet = 1 Siswa, baris = Sub-tes, kolom = Seri TO), ATAU
-    - Format Tabel Datar (1 Sheet berisi kolom nis, nama, nama_to, nilai sub-tes).
-    Mengembalikan: (df_siap, error_msg, tipe_format)
-    """
+) -> tuple[pd.DataFrame | None, str | None, str, list[str]]:
     fname_low = filename.lower()
     if fname_low.endswith(".csv"):
         try:
             df_csv = pd.read_csv(io.BytesIO(raw_bytes))
-            df_siap, err = proses_dataframe_import(df_csv, pertahankan_id=pertahankan_id)
-            return df_siap, err, "Tabel Datar (CSV)"
+            df_siap, err, catatan_dbl = proses_dataframe_import(df_csv, pertahankan_id=pertahankan_id)
+            return df_siap, err, "Tabel Datar (CSV)", catatan_dbl
         except Exception as e:
-            return None, f"Gagal membaca CSV: {e}", "CSV"
+            return None, f"Gagal membaca CSV: {e}", "CSV", []
 
     try:
         wb = openpyxl.load_workbook(io.BytesIO(raw_bytes), data_only=True)
-        df_per_siswa = parse_workbook_per_siswa(wb, existing_df=existing_df)
+        df_per_siswa, catatan_dbl = parse_workbook_per_siswa(wb, existing_df=existing_df)
         if df_per_siswa is not None and not df_per_siswa.empty:
-            return df_per_siswa, None, f"Multi-Sheet Per Siswa ({len(wb.sheetnames)} Sheet)"
+            return df_per_siswa, None, f"Multi-Sheet Per Siswa ({len(wb.sheetnames)} Sheet)", catatan_dbl
     except Exception:
         pass
 
@@ -1533,65 +1532,150 @@ def parse_bytes_spreadsheet(
         xl = pd.ExcelFile(io.BytesIO(raw_bytes))
         target_sheet = sheet_pilihan if (sheet_pilihan and sheet_pilihan in xl.sheet_names) else xl.sheet_names[0]
         df_flat = pd.read_excel(xl, sheet_name=target_sheet)
-        df_siap, err = proses_dataframe_import(df_flat, pertahankan_id=pertahankan_id)
-        return df_siap, err, f"Tabel Datar (Sheet: {target_sheet})"
+        df_siap, err, catatan_dbl = proses_dataframe_import(df_flat, pertahankan_id=pertahankan_id)
+        return df_siap, err, f"Tabel Datar (Sheet: {target_sheet})", catatan_dbl
     except Exception as e:
-        return None, f"Gagal membaca file Excel: {e}", "Excel"
+        return None, f"Gagal membaca file Excel: {e}", "Excel", []
 
-def simpan_batch_nilai_to(df_siap: pd.DataFrame, mode_simpan: str) -> tuple[int, int]:
-    """Menyimpan banyak baris nilai TO sekaligus ke SQLite dengan pencocokan cerdas."""
+def deteksi_data_double_db(df_db: pd.DataFrame) -> tuple[pd.DataFrame, list[int]]:
+    if df_db is None or df_db.empty or len(df_db) < 2:
+        return pd.DataFrame(), []
+
+    work = df_db.copy()
+    work["_k_nama"] = work["nama"].apply(normalisasi_kunci)
+    work["_k_nis"] = work["nis"].apply(normalisasi_kunci)
+    work["_k_to"] = work["nama_to"].apply(normalisasi_kunci)
+
+    grup_map = {}
+    for idx, r in work.iterrows():
+        key_utama = (r["_k_nama"], r["_k_to"])
+        grup_map.setdefault(key_utama, []).append(idx)
+
+    nis_to_map = {}
+    for idx, r in work.iterrows():
+        key_nis = (r["_k_nis"], r["_k_to"])
+        nis_to_map.setdefault(key_nis, []).append(idx)
+
+    double_groups = []
+    visited_indices = set()
+
+    for key_utama, idxs in grup_map.items():
+        if len(idxs) > 1:
+            double_groups.append(("Nama Siswa + Seri TO Sama", idxs))
+            visited_indices.update(idxs)
+
+    for key_nis, idxs in nis_to_map.items():
+        unvisited = [i for i in idxs if i not in visited_indices]
+        if len(idxs) > 1 and len(unvisited) > 0:
+            double_groups.append(("NIS + Seri TO Sama", idxs))
+            visited_indices.update(idxs)
+
+    if not double_groups:
+        return pd.DataFrame(), []
+
+    report_rows = []
+    ids_to_delete = []
+
+    for grup_no, (alasan, idxs) in enumerate(double_groups, start=1):
+        sub_df = work.loc[idxs].copy()
+        sub_df["_non_zero"] = (sub_df[SUB_UTBK_COLS] > 0).sum(axis=1)
+        sub_df = sub_df.sort_values(by=["_non_zero", "id"], ascending=[False, False])
+
+        for pos, (_, r) in enumerate(sub_df.iterrows()):
+            is_keep = (pos == 0)
+            if not is_keep:
+                ids_to_delete.append(int(r["id"]))
+
+            report_rows.append({
+                "Grup": f"Grup #{grup_no}",
+                "Alasan Deteksi": alasan,
+                "Status Rekomendasi": "✅ Pertahankan (Utama)" if is_keep else "🗑️ Hapus (Double)",
+                "ID DB": int(r["id"]),
+                "NIS": str(r["nis"]),
+                "Nama Siswa": str(r["nama"]),
+                "Kategori": str(r["kategori"]),
+                "Seri TO": str(r["nama_to"]),
+                "Tanggal": str(r["tanggal"]),
+                "Rata2 UTBK": round(float(r["total_utbk"]), 2)
+            })
+
+    return pd.DataFrame(report_rows), ids_to_delete
+
+def simpan_batch_nilai_to(df_siap: pd.DataFrame, mode_simpan: str) -> tuple[int, int, int]:
     jml_insert = 0
     jml_update = 0
+    jml_skip = 0
 
     with get_connection() as conn:
         cursor = conn.cursor()
         for _, r in df_siap.iterrows():
-            if mode_simpan == "Perbarui jika NIS + Seri TO sudah ada (Upsert)":
-                cursor.execute(
-                    """
-                    SELECT id, utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk, nama, kategori, tanggal
-                    FROM nilai_to
-                    WHERE (LOWER(nis)=? OR LOWER(nama)=?) AND LOWER(nama_to)=?
-                    """,
-                    (r["nis"].lower(), r["nama"].lower(), r["nama_to"].lower())
-                )
-                existing = cursor.fetchone()
-                if existing:
+            nm_low = normalisasi_kunci(r["nama"])
+            nis_low = normalisasi_kunci(r["nis"])
+            to_low = normalisasi_kunci(r["nama_to"])
+
+            cursor.execute("SELECT * FROM nilai_to")
+            all_rows = cursor.fetchall()
+            col_names = [desc[0] for desc in cursor.description]
+
+            matched_rows = []
+            for db_r in all_rows:
+                rec = dict(zip(col_names, db_r))
+                if normalisasi_kunci(rec["nama_to"]) == to_low and (
+                    normalisasi_kunci(rec["nama"]) == nm_low or normalisasi_kunci(rec["nis"]) == nis_low
+                ):
+                    matched_rows.append(rec)
+
+            if matched_rows:
+                if mode_simpan == "Lewati jika data double sudah ada (Skip Double)":
+                    jml_skip += 1
+                    continue
+                elif mode_simpan == "Perbarui jika NIS / Nama + Seri TO sudah ada (Upsert)":
+                    matched_rows.sort(key=lambda x: x["id"], reverse=True)
+                    primary_rec = matched_rows[0]
+                    if len(matched_rows) > 1:
+                        extra_ids = [x["id"] for x in matched_rows[1:]]
+                        ph = ",".join(["?"] * len(extra_ids))
+                        cursor.execute(f"DELETE FROM nilai_to WHERE id IN ({ph})", extra_ids)
+
                     is_changed = (
-                        existing[9] != r["nama"]
-                        or existing[10] != r["kategori"]
-                        or existing[11] != r["tanggal"]
-                        or round(float(existing[1]), 2) != round(float(r["utbk_pu"]), 2)
-                        or round(float(existing[2]), 2) != round(float(r["utbk_pk"]), 2)
-                        or round(float(existing[3]), 2) != round(float(r["utbk_ppu"]), 2)
-                        or round(float(existing[4]), 2) != round(float(r["utbk_pbm"]), 2)
-                        or round(float(existing[5]), 2) != round(float(r["utbk_lit_indo"]), 2)
-                        or round(float(existing[6]), 2) != round(float(r["utbk_lit_ing"]), 2)
-                        or round(float(existing[7]), 2) != round(float(r["utbk_pm"]), 2)
-                        or round(float(existing[8]), 2) != round(float(r["total_utbk"]), 2)
+                        primary_rec["nis"] != r["nis"]
+                        or primary_rec["nama"] != r["nama"]
+                        or primary_rec["kategori"] != r["kategori"]
+                        or primary_rec["nama_to"] != r["nama_to"]
+                        or primary_rec["tanggal"] != r["tanggal"]
+                        or round(float(primary_rec["utbk_pu"]), 2) != round(float(r["utbk_pu"]), 2)
+                        or round(float(primary_rec["utbk_pk"]), 2) != round(float(r["utbk_pk"]), 2)
+                        or round(float(primary_rec["utbk_ppu"]), 2) != round(float(r["utbk_ppu"]), 2)
+                        or round(float(primary_rec["utbk_pbm"]), 2) != round(float(r["utbk_pbm"]), 2)
+                        or round(float(primary_rec["utbk_lit_indo"]), 2) != round(float(r["utbk_lit_indo"]), 2)
+                        or round(float(primary_rec["utbk_lit_ing"]), 2) != round(float(r["utbk_lit_ing"]), 2)
+                        or round(float(primary_rec["utbk_pm"]), 2) != round(float(r["utbk_pm"]), 2)
+                        or round(float(primary_rec["total_utbk"]), 2) != round(float(r["total_utbk"]), 2)
                     )
                     if is_changed:
-                        cursor.execute('''
+                        cursor.execute("""
                             UPDATE nilai_to SET
-                                nis=?, nama=?, kategori=?, tanggal=?,
+                                nis=?, nama=?, kategori=?, nama_to=?, tanggal=?,
                                 utbk_pu=?, utbk_pk=?, utbk_ppu=?, utbk_pbm=?,
                                 utbk_lit_indo=?, utbk_lit_ing=?, utbk_pm=?, total_utbk=?
                             WHERE id=?
-                        ''', (
-                            r["nis"], r["nama"], r["kategori"], r["tanggal"],
+                        """, (
+                            r["nis"], r["nama"], r["kategori"], r["nama_to"], r["tanggal"],
                             float(r["utbk_pu"]), float(r["utbk_pk"]), float(r["utbk_ppu"]), float(r["utbk_pbm"]),
                             float(r["utbk_lit_indo"]), float(r["utbk_lit_ing"]), float(r["utbk_pm"]), float(r["total_utbk"]),
-                            existing[0]
+                            primary_rec["id"]
                         ))
                         jml_update += 1
+                    else:
+                        jml_skip += 1
                     continue
 
-            cursor.execute('''
+            cursor.execute("""
                 INSERT INTO nilai_to (
                     nis, nama, kategori, nama_to, tanggal,
                     utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ''', (
+            """, (
                 r["nis"], r["nama"], r["kategori"], r["nama_to"], r["tanggal"],
                 float(r["utbk_pu"]), float(r["utbk_pk"]), float(r["utbk_ppu"]), float(r["utbk_pbm"]),
                 float(r["utbk_lit_indo"]), float(r["utbk_lit_ing"]), float(r["utbk_pm"]), float(r["total_utbk"])
@@ -1599,21 +1683,17 @@ def simpan_batch_nilai_to(df_siap: pd.DataFrame, mode_simpan: str) -> tuple[int,
             jml_insert += 1
 
         conn.commit()
-    return jml_insert, jml_update
+    return jml_insert, jml_update, jml_skip
 
 def analisis_perubahan_spreadsheet(
     df_siap: pd.DataFrame,
     df_db: pd.DataFrame,
     auto_recalc_utbk: bool = True
 ) -> tuple[pd.DataFrame, list[tuple], list[tuple]]:
-    """
-    Membandingkan data hasil upload/link dengan isi database saat ini.
-    Mengembalikan: (df_pratinjau, list_tuple_update, list_tuple_insert_baru)
-    """
     has_id_col = "id" in df_siap.columns
-    by_id = {int(row["id"]): row for _, row in df_db.iterrows()}
-    by_nis_to = {(str(row["nis"]).strip().lower(), str(row["nama_to"]).strip().lower()): row for _, row in df_db.iterrows()}
-    by_nama_to = {(str(row["nama"]).strip().lower(), str(row["nama_to"]).strip().lower()): row for _, row in df_db.iterrows()}
+    by_id = {int(row["id"]): row for _, row in df_db.iterrows()} if not df_db.empty else {}
+    by_nis_to = {(normalisasi_kunci(row["nis"]), normalisasi_kunci(row["nama_to"])): row for _, row in df_db.iterrows()} if not df_db.empty else {}
+    by_nama_to = {(normalisasi_kunci(row["nama"]), normalisasi_kunci(row["nama_to"])): row for _, row in df_db.iterrows()} if not df_db.empty else {}
 
     label_kolom_ringkas = {
         "nis": "NIS",
@@ -1640,12 +1720,12 @@ def analisis_perubahan_spreadsheet(
         if has_id_col and int(r["id"]) > 0 and int(r["id"]) in by_id:
             existing_row = by_id[int(r["id"])]
         else:
-            k_nis = (str(r["nis"]).strip().lower(), str(r["nama_to"]).strip().lower())
-            k_nama = (str(r["nama"]).strip().lower(), str(r["nama_to"]).strip().lower())
-            if k_nis in by_nis_to:
-                existing_row = by_nis_to[k_nis]
-            elif k_nama in by_nama_to:
+            k_nis = (normalisasi_kunci(r["nis"]), normalisasi_kunci(r["nama_to"]))
+            k_nama = (normalisasi_kunci(r["nama"]), normalisasi_kunci(r["nama_to"]))
+            if k_nama in by_nama_to:
                 existing_row = by_nama_to[k_nama]
+            elif k_nis in by_nis_to:
+                existing_row = by_nis_to[k_nis]
 
         if existing_row is not None:
             perubahan_list = []
@@ -1760,10 +1840,6 @@ def set_setting(key: str, value: str):
         conn.commit()
 
 def jalankan_sinkronisasi_link(force: bool = False) -> dict:
-    """
-    Menarik data dari tautan Google Sheets / Drive yang tersimpan dan melakukan Upsert otomatis
-    ke database setiap kali ada perubahan data.
-    """
     sync_url = get_setting("gsheet_sync_url", "").strip()
     sync_enabled = get_setting("gsheet_sync_enabled", "0") == "1"
 
@@ -1787,7 +1863,7 @@ def jalankan_sinkronisasi_link(force: bool = False) -> dict:
     with get_connection() as conn:
         df_db_now = pd.read_sql_query("SELECT * FROM nilai_to", conn)
 
-    df_siap, err_parse, fmt_detected = parse_bytes_spreadsheet(
+    df_siap, err_parse, fmt_detected, _ = parse_bytes_spreadsheet(
         raw_bytes=raw_bytes,
         filename="google_sync.xlsx",
         existing_df=df_db_now,
@@ -1798,17 +1874,16 @@ def jalankan_sinkronisasi_link(force: bool = False) -> dict:
         set_setting("gsheet_last_status", f"Gagal: {msg_e}")
         return {"ran": True, "ok": False, "msg": msg_e}
 
-    # Hitung hash isi DataFrame hasil parsing agar perubahan sekecil apa pun langsung terdeteksi
     payload_hash = hashlib.sha256(df_siap.to_csv(index=False).encode("utf-8")).hexdigest()
     prev_hash = get_setting("gsheet_last_hash", "")
 
     waktu_str = datetime.now().strftime("%d-%m-%Y %H:%M:%S")
-    if not force and payload_hash == prev_hash:
+    if not force and payload_hash == prev_hash and not df_db_now.empty:
         set_setting("gsheet_last_sync_time", waktu_str)
         set_setting("gsheet_last_status", f"Tersinkron ({fmt_detected}) — Data sudah mutakhir")
         return {"ran": True, "ok": True, "inserted": 0, "updated": 0, "msg": "Data sudah mutakhir."}
 
-    jml_baru, jml_ubah = simpan_batch_nilai_to(df_siap, "Perbarui jika NIS + Seri TO sudah ada (Upsert)")
+    jml_baru, jml_ubah, _ = simpan_batch_nilai_to(df_siap, "Perbarui jika NIS / Nama + Seri TO sudah ada (Upsert)")
     set_setting("gsheet_last_hash", payload_hash)
     set_setting("gsheet_last_sync_time", waktu_str)
     set_setting(
@@ -1828,7 +1903,6 @@ def jalankan_sinkronisasi_link(force: bool = False) -> dict:
 # HELPER VISUALISASI PLOTLY & TABEL
 # ==========================================
 def terapkan_gaya_plotly(fig, height: int = 340, is_pie: bool = False):
-    """Menyelaraskan tampilan grafik Plotly dengan kartu putih & latar biru tipis."""
     fig.update_layout(
         template="plotly_white",
         paper_bgcolor="rgba(0,0,0,0)",
@@ -1886,7 +1960,6 @@ def kategorikan_skor(nilai: float) -> str:
         return "< 400"
 
 def susun_data_pie_dengan_siswa(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
-    """Menyusun jumlah data per kategori skala 50 beserta daftar nama siswa untuk tooltip."""
     temp = df_sumber[['nama', 'nama_to', col_db]].copy()
     temp['Kategori Skor'] = temp[col_db].apply(kategorikan_skor)
 
@@ -1913,7 +1986,6 @@ def susun_data_pie_dengan_siswa(df_sumber: pd.DataFrame, col_db: str) -> pd.Data
     return pd.DataFrame(rows)
 
 def buat_tabel_sorotan(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
-    """Mengambil 5 catatan capaian skor tertinggi pada kolom tertentu secara netral."""
     sorotan_df = (
         df_sumber[['nama', 'nama_to', col_db]]
         .sort_values(by=col_db, ascending=False)
@@ -1926,7 +1998,6 @@ def buat_tabel_sorotan(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
     return sorotan_df
 
 def buat_tabel_rekap_subtes(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
-    """Menyusun daftar capaian skor siswa dari nilai tertinggi ke bawah secara netral."""
     rekap_df = (
         df_sumber[['nama', 'nama_to', col_db]]
         .sort_values(by=col_db, ascending=False)
@@ -1944,7 +2015,6 @@ def render_tabel_tanpa_garis(
     accent_cols: list[str] | None = None,
     muted_cols: list[str] | None = None
 ):
-    """Merender seluruh jenis tabel secara bersih tanpa garis tepi maupun garis sel."""
     right_set = set(right_cols or [])
     accent_set = set(accent_cols or [])
     muted_set = set(muted_cols or [])
@@ -1995,71 +2065,7 @@ def render_tabel_tanpa_garis(
     )
     st.markdown(table_html, unsafe_allow_html=True)
 
-# DATA AWAL (60 RECORD UTBK)
-INITIAL_DATA_TO = [
-    ('SISWA-01', 'Adnan Kautsar Elmuhariah', 'Eksternal', 'TO 1', '2026-09-01', 466.0, 444.0, 535.0, 530.0, 595.0, 491.0, 386.0, 492.43),
-    ('SISWA-01', 'Adnan Kautsar Elmuhariah', 'Eksternal', 'TO 2', '2026-10-01', 559.0, 485.0, 516.0, 511.0, 583.5, 591.0, 422.0, 523.93),
-    ('SISWA-01', 'Adnan Kautsar Elmuhariah', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 560.0, 474.0, 437.0, 576.0, 581.5, 573.0, 288.0, 498.5),
-    ('SISWA-02', 'Ahmad Bayu Febriatno', 'Eksternal', 'TO 1', '2026-09-01', 354.0, 326.0, 557.0, 502.0, 531.0, 390.0, 289.0, 421.29),
-    ('SISWA-02', 'Ahmad Bayu Febriatno', 'Eksternal', 'TO 2', '2026-10-01', 494.0, 448.0, 528.0, 454.0, 553.5, 475.0, 479.0, 490.21),
-    ('SISWA-02', 'Ahmad Bayu Febriatno', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 559.0, 407.0, 418.0, 488.0, 491.5, 436.0, 438.0, 462.5),
-    ('SISWA-03', 'Arwanpriyanto Pamungkas', 'Eksternal', 'TO 1', '2026-09-01', 477.0, 391.0, 480.0, 520.0, 491.0, 525.0, 331.0, 459.29),
-    ('SISWA-03', 'Arwanpriyanto Pamungkas', 'Eksternal', 'TO 2', '2026-10-01', 552.0, 467.0, 436.0, 637.0, 612.0, 553.0, 485.0, 534.57),
-    ('SISWA-03', 'Arwanpriyanto Pamungkas', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 506.0, 453.0, 576.0, 643.0, 574.0, 557.0, 386.0, 527.86),
-    ('SISWA-04', 'Fatih Nashiruddin', 'Eksternal', 'TO 1', '2026-09-01', 583.0, 442.0, 594.0, 483.0, 581.0, 556.0, 529.0, 538.29),
-    ('SISWA-04', 'Fatih Nashiruddin', 'Eksternal', 'TO 2', '2026-10-01', 584.0, 485.0, 593.0, 571.0, 592.0, 556.0, 564.0, 563.57),
-    ('SISWA-04', 'Fatih Nashiruddin', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 557.0, 508.0, 604.0, 509.0, 556.5, 429.0, 534.0, 528.21),
-    ('SISWA-05', 'Fawwaz Izzuddin Az Zaka', 'Eksternal', 'TO 1', '2026-09-01', 595.0, 537.0, 569.0, 539.0, 528.5, 483.0, 521.0, 538.93),
-    ('SISWA-05', 'Fawwaz Izzuddin Az Zaka', 'Eksternal', 'TO 2', '2026-10-01', 558.0, 553.0, 641.0, 468.0, 565.5, 462.0, 580.0, 546.79),
-    ('SISWA-05', 'Fawwaz Izzuddin Az Zaka', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 560.0, 639.0, 650.0, 559.0, 591.0, 563.0, 619.0, 597.29),
-    ('SISWA-06', 'Febyan Syafti', 'Eksternal', 'TO 1', '2026-09-01', 417.0, 472.0, 499.0, 470.0, 414.0, 465.0, 446.0, 454.71),
-    ('SISWA-06', 'Febyan Syafti', 'Eksternal', 'TO 2', '2026-10-01', 430.0, 448.0, 531.0, 434.0, 497.0, 439.0, 426.0, 457.86),
-    ('SISWA-06', 'Febyan Syafti', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 520.0, 462.0, 417.0, 469.0, 524.0, 464.0, 431.0, 469.57),
-    ('SISWA-07', 'Husni Fauzan Hadi', 'Eksternal', 'TO 1', '2026-09-01', 511.0, 510.0, 422.0, 560.0, 474.5, 498.0, 451.0, 489.5),
-    ('SISWA-07', 'Husni Fauzan Hadi', 'Eksternal', 'TO 2', '2026-10-01', 469.0, 408.0, 486.0, 475.0, 458.5, 582.0, 459.0, 476.79),
-    ('SISWA-07', 'Husni Fauzan Hadi', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 499.0, 480.0, 498.0, 458.0, 553.5, 569.0, 387.0, 492.07),
-    ('SISWA-08', 'Imran Albuqori', 'Eksternal', 'TO 1', '2026-09-01', 477.0, 489.0, 503.0, 572.0, 575.0, 547.0, 557.0, 531.43),
-    ('SISWA-08', 'Imran Albuqori', 'Eksternal', 'TO 2', '2026-10-01', 598.0, 450.0, 567.0, 622.0, 593.0, 573.0, 560.0, 566.14),
-    ('SISWA-08', 'Imran Albuqori', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 571.0, 478.0, 640.0, 665.0, 554.0, 595.0, 370.0, 553.29),
-    ('SISWA-09', 'Moch Nabil Fawaz Afnand', 'Eksternal', 'TO 1', '2026-09-01', 475.0, 387.0, 475.0, 468.0, 558.0, 438.0, 452.0, 464.71),
-    ('SISWA-09', 'Moch Nabil Fawaz Afnand', 'Eksternal', 'TO 2', '2026-10-01', 482.0, 411.0, 518.0, 531.0, 563.0, 530.0, 504.0, 505.57),
-    ('SISWA-09', 'Moch Nabil Fawaz Afnand', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 511.0, 502.0, 580.0, 529.0, 504.5, 441.0, 410.0, 496.79),
-    ('SISWA-10', 'Muhamad Dzakwan', 'Eksternal', 'TO 1', '2026-09-01', 470.0, 472.0, 433.0, 612.0, 471.0, 514.0, 449.0, 488.71),
-    ('SISWA-10', 'Muhamad Dzakwan', 'Eksternal', 'TO 2', '2026-10-01', 522.0, 491.0, 514.0, 486.0, 582.0, 435.0, 492.0, 503.14),
-    ('SISWA-10', 'Muhamad Dzakwan', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 519.0, 507.0, 576.0, 582.0, 547.5, 460.0, 486.0, 525.36),
-    ('SISWA-11', 'Muhammad Abdul Razzaq', 'Eksternal', 'TO 1', '2026-09-01', 456.0, 431.0, 536.0, 563.0, 529.0, 619.0, 431.0, 509.29),
-    ('SISWA-11', 'Muhammad Abdul Razzaq', 'Eksternal', 'TO 2', '2026-10-01', 469.0, 390.0, 413.0, 572.0, 554.5, 492.0, 448.0, 476.93),
-    ('SISWA-11', 'Muhammad Abdul Razzaq', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 557.0, 457.0, 538.0, 508.0, 510.5, 506.0, 413.0, 498.5),
-    ('SISWA-12', 'Muhammad Akmal Hisyam', 'Eksternal', 'TO 1', '2026-09-01', 591.0, 575.0, 563.0, 578.0, 561.0, 577.0, 464.0, 558.43),
-    ('SISWA-12', 'Muhammad Akmal Hisyam', 'Eksternal', 'TO 2', '2026-10-01', 547.0, 544.0, 547.0, 598.0, 583.5, 569.0, 594.0, 568.93),
-    ('SISWA-12', 'Muhammad Akmal Hisyam', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 509.0, 567.0, 594.0, 640.0, 585.5, 618.0, 507.0, 574.36),
-    ('SISWA-13', 'Muhammad Farid', 'Eksternal', 'TO 1', '2026-09-01', 468.0, 460.0, 533.0, 630.0, 582.5, 554.0, 435.0, 523.21),
-    ('SISWA-13', 'Muhammad Farid', 'Eksternal', 'TO 2', '2026-10-01', 569.0, 449.0, 570.0, 499.0, 571.0, 579.0, 412.0, 521.29),
-    ('SISWA-13', 'Muhammad Farid', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 574.0, 444.0, 577.0, 575.0, 524.5, 575.0, 563.0, 547.5),
-    ('SISWA-14', 'Muhammad Haidar Bagdadi', 'Eksternal', 'TO 1', '2026-09-01', 557.0, 485.0, 608.0, 542.0, 549.0, 518.0, 488.0, 535.29),
-    ('SISWA-14', 'Muhammad Haidar Bagdadi', 'Eksternal', 'TO 2', '2026-10-01', 509.0, 527.0, 519.0, 535.0, 525.5, 507.0, 553.0, 525.07),
-    ('SISWA-14', 'Muhammad Haidar Bagdadi', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 564.0, 542.0, 622.0, 500.0, 522.5, 397.0, 509.0, 522.36),
-    ('SISWA-15', 'Muhammad Ilham Maulidin', 'Eksternal', 'TO 1', '2026-09-01', 573.0, 433.0, 506.0, 525.0, 536.0, 424.0, 403.0, 485.71),
-    ('SISWA-15', 'Muhammad Ilham Maulidin', 'Eksternal', 'TO 2', '2026-10-01', 523.0, 450.0, 587.0, 567.0, 487.0, 413.0, 493.0, 502.86),
-    ('SISWA-15', 'Muhammad Ilham Maulidin', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 499.0, 451.0, 545.0, 531.0, 502.5, 443.0, 410.0, 483.07),
-    ('SISWA-16', 'Muhammad Wahyu Pratama', 'Eksternal', 'TO 1', '2026-09-01', 481.0, 416.0, 532.0, 530.0, 547.0, 365.0, 501.0, 481.71),
-    ('SISWA-16', 'Muhammad Wahyu Pratama', 'Eksternal', 'TO 2', '2026-10-01', 495.0, 459.0, 568.0, 553.0, 594.5, 423.0, 452.0, 506.36),
-    ('SISWA-16', 'Muhammad Wahyu Pratama', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 580.0, 383.0, 535.0, 482.0, 511.5, 436.0, 400.0, 475.36),
-    ('SISWA-17', 'Rasyid Fazri Elfira', 'Eksternal', 'TO 1', '2026-09-01', 525.0, 480.0, 434.0, 521.0, 451.5, 595.0, 478.0, 497.79),
-    ('SISWA-17', 'Rasyid Fazri Elfira', 'Eksternal', 'TO 2', '2026-10-01', 437.0, 453.0, 520.0, 568.0, 523.5, 523.0, 558.0, 511.79),
-    ('SISWA-17', 'Rasyid Fazri Elfira', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 507.0, 472.0, 580.0, 564.0, 526.0, 508.0, 370.0, 503.86),
-    ('SISWA-18', 'Sholahuddin Al Ayyubi', 'Eksternal', 'TO 1', '2026-09-01', 540.0, 544.0, 523.0, 591.0, 493.0, 458.0, 493.0, 520.29),
-    ('SISWA-18', 'Sholahuddin Al Ayyubi', 'Eksternal', 'TO 2', '2026-10-01', 589.0, 465.0, 607.0, 594.0, 532.0, 514.0, 515.0, 545.14),
-    ('SISWA-18', 'Sholahuddin Al Ayyubi', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 571.0, 439.0, 598.0, 553.0, 565.5, 565.0, 463.0, 536.36),
-    ('SISWA-19', 'Varid Riadi', 'Eksternal', 'TO 1', '2026-09-01', 525.0, 479.0, 476.0, 405.0, 518.5, 466.0, 450.0, 474.21),
-    ('SISWA-19', 'Varid Riadi', 'Eksternal', 'TO 2', '2026-10-01', 496.0, 394.0, 524.0, 508.0, 601.0, 367.0, 425.0, 473.57),
-    ('SISWA-19', 'Varid Riadi', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 501.0, 432.0, 574.0, 458.0, 465.0, 534.0, 446.0, 487.14),
-    ('SISWA-20', 'Zainulislamiyah', 'Eksternal', 'TO 1', '2026-09-01', 481.0, 444.0, 529.0, 469.0, 535.0, 421.0, 417.0, 470.86),
-    ('SISWA-20', 'Zainulislamiyah', 'Eksternal', 'TO 2', '2026-10-01', 442.0, 499.0, 487.0, 466.0, 441.5, 520.0, 484.0, 477.07),
-    ('SISWA-20', 'Zainulislamiyah', 'Eksternal', 'TO 3 (REGULER)', '2026-11-01', 438.0, 466.0, 497.0, 474.0, 525.0, 443.0, 461.0, 472.0),
-]
-
-# --- HELPER KEAMANAN & DATABASE ---
+# --- HELPER KEAMANAN & DATABASE (KOSONG / POLOSAN SECARA DEFAULT) ---
 def hash_password(password: str) -> str:
     return hashlib.sha256(password.encode('utf-8')).hexdigest()
 
@@ -2067,25 +2073,26 @@ def get_connection():
     return sqlite3.connect("database_to.db", check_same_thread=False)
 
 def init_db():
+    """Menginisialisasi tabel database dalam kondisi polosan (0 data nilai TO) siap diisi sendiri."""
     with get_connection() as conn:
         cursor = conn.cursor()
 
-        cursor.execute('''
+        cursor.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 email TEXT PRIMARY KEY,
                 password TEXT NOT NULL,
                 role TEXT CHECK(role IN ('admin', 'pelihat')) NOT NULL
             )
-        ''')
+        """)
 
-        cursor.execute('''
+        cursor.execute("""
             CREATE TABLE IF NOT EXISTS app_settings (
                 key TEXT PRIMARY KEY,
                 value TEXT
             )
-        ''')
+        """)
 
-        cursor.execute('''
+        cursor.execute("""
             CREATE TABLE IF NOT EXISTS nilai_to (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 nis TEXT NOT NULL,
@@ -2102,19 +2109,10 @@ def init_db():
                 utbk_pm REAL DEFAULT 0,
                 total_utbk REAL DEFAULT 0
             )
-        ''')
+        """)
 
         cursor.execute("INSERT OR IGNORE INTO users VALUES (?, ?, 'admin')", ('fawwaz.i.azzaka', hash_password('admin123')))
         cursor.execute("INSERT OR IGNORE INTO users VALUES (?, ?, 'pelihat')", ('pelihat@gmail.com', hash_password('user123')))
-
-        cursor.execute("SELECT COUNT(*) FROM nilai_to")
-        if cursor.fetchone()[0] == 0:
-            cursor.executemany('''
-                INSERT INTO nilai_to (
-                    nis, nama, kategori, nama_to, tanggal,
-                    utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ''', INITIAL_DATA_TO)
 
         conn.commit()
 
@@ -2196,7 +2194,6 @@ if menu == "📊 Dashboard & Grafik Nilai":
         </div>
     """, unsafe_allow_html=True)
 
-    # --- BANNER STATUS SINKRONISASI GOOGLE SHEETS ---
     saved_sync_url = get_setting("gsheet_sync_url", "")
     is_sync_active = get_setting("gsheet_sync_enabled", "0") == "1" and bool(saved_sync_url)
 
@@ -2231,8 +2228,26 @@ if menu == "📊 Dashboard & Grafik Nilai":
             ORDER BY tanggal ASC, id ASC
         """, conn)
 
+    if not df.empty:
+        df_dbl_check, ids_dbl_check = deteksi_data_double_db(df)
+        if not df_dbl_check.empty:
+            st.warning(
+                f"⚠️ Terdeteksi **{len(ids_dbl_check)} baris data double (duplikat)** di dalam database! "
+                "Buka menu **✏️ Edit / Hapus Data TO (Admin) → Tab 🔍 Deteksi & Bersihkan Data Double** untuk membersihkan dalam satu klik."
+            )
+
     if df.empty:
-        st.warning("Belum ada data nilai TO yang tersimpan.")
+        st.markdown("""
+            <div class="empty-state-box">
+                <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">📭</div>
+                <div class="empty-state-title">Database Nilai TO Masih Kosong (Polosan)</div>
+                <div class="empty-state-desc">
+                    Sistem siap digunakan. Silakan login sebagai <b>Admin</b> melalui panel kiri (<b>🔐 Login Admin</b>),
+                    lalu masuk ke menu <b>➕ Tambah Data TO (Admin)</b> untuk menghubungkan tautan <b>Google Sheets</b>,
+                    mengunggah file <b>Excel (.xlsx)</b>, atau menginput data nilai secara manual.
+                </div>
+            </div>
+        """, unsafe_allow_html=True)
     else:
         with st.container(border=True):
             f_col1, f_col2, f_col3 = st.columns(3)
@@ -2271,7 +2286,6 @@ if menu == "📊 Dashboard & Grafik Nilai":
             'utbk_pm': 'Penalaran Math (PM)'
         }
 
-        # --- PANEL EXPORT LAPORAN PDF UTBK ---
         st.write("")
         with st.container(border=True):
             pdf_c1, pdf_c2, pdf_c3 = st.columns([2.2, 1.3, 1.5])
@@ -2322,7 +2336,6 @@ if menu == "📊 Dashboard & Grafik Nilai":
             "📋 Tabel Data Lengkap"
         ])
 
-        # --- TAB 1: DIAGRAM ---
         with tab_diagram:
             st.write("")
             opsi_subtes_pie = {
@@ -2635,7 +2648,6 @@ if menu == "📊 Dashboard & Grafik Nilai":
                         muted_cols=['No.', 'Seri TO']
                     )
 
-        # --- TAB 2: GRAFIK UTBK ---
         with tab_utbk:
             st.write("")
             with st.container(border=True):
@@ -2686,7 +2698,6 @@ if menu == "📊 Dashboard & Grafik Nilai":
                 fig_utbk_sub = terapkan_gaya_plotly(fig_utbk_sub, height=430, is_pie=False)
                 st.plotly_chart(fig_utbk_sub, use_container_width=True)
 
-        # --- TAB 3: TABEL DATA LENGKAP ---
         with tab_data:
             st.write("")
             with st.container(border=True):
@@ -2722,16 +2733,13 @@ elif menu == "➕ Tambah Data TO (Admin)":
         "✍️ Input Manual (Satuan)"
     ])
 
-    # ==========================================
-    # TAB 1: PENGATURAN AUTO-SYNC LINK GOOGLE SHEETS / DRIVE
-    # ==========================================
     with tab_autosync:
         st.write("")
         with st.container(border=True):
             st.subheader("🔗 Hubungkan Tautan Google Sheets / Excel Google Drive (Auto-Sync)")
             st.caption(
                 "Mendukung langsung format **Multi-Sheet Per Siswa** (1 tab = 1 siswa, baris = sub-tes `PPU`, `PK`, `LBI 1`, `PM`, `LBE`, `PU`, `PBM`, `LBI 2`, kolom = `TO 1`, `TO 2`, `TO 3`, `TO 4`, dst.) "
-                "maupun format **Tabel Datar**. Setelah diaktifkan, setiap kali Anda mengubah angka atau menambah seri TO baru di Google Sheets, dashboard akan otomatis mengikuti."
+                "maupun format **Tabel Datar**. Otomatis mendeteksi dan mencegah data double saat sinkronisasi."
             )
 
             cur_url = get_setting("gsheet_sync_url", "")
@@ -2799,14 +2807,11 @@ elif menu == "➕ Tambah Data TO (Admin)":
                     f"**Waktu Sinkronisasi Terakhir:** `{get_setting('gsheet_last_sync_time', '-')}`"
                 )
 
-    # ==========================================
-    # TAB 2: IMPORT SEKALI JALAN (EXCEL / CSV / LINK)
-    # ==========================================
     with tab_import:
         st.write("")
         with st.container(border=True):
             st.subheader("1️⃣ Pilih Sumber Data Spreadsheet")
-            st.caption("Mendukung file Excel format **Multi-Sheet Per Siswa** (seperti `Rekap Nilai Try Out (TO) Siswa.xlsx`) maupun format **Tabel Datar**.")
+            st.caption("Mendukung file Excel format **Multi-Sheet Per Siswa** maupun format **Tabel Datar**, dilengkapi deteksi otomatis data double.")
             sumber_import = st.radio(
                 "Sumber File",
                 ["📂 Upload File Excel (.xlsx / .xls) atau CSV", "🔗 Tautan Google Sheets / Google Drive"],
@@ -2839,7 +2844,7 @@ elif menu == "➕ Tambah Data TO (Admin)":
                         st.error(f"❌ {err_dl}")
 
             if raw_bytes_import is not None:
-                df_siap, err_msg, fmt_str = parse_bytes_spreadsheet(
+                df_siap, err_msg, fmt_str, catatan_dbl = parse_bytes_spreadsheet(
                     raw_bytes=raw_bytes_import,
                     filename=nama_file_import,
                     existing_df=df_db_existing,
@@ -2848,6 +2853,11 @@ elif menu == "➕ Tambah Data TO (Admin)":
                 if err_msg or df_siap is None:
                     st.error(f"❌ {err_msg}")
                 else:
+                    if catatan_dbl:
+                        with st.expander(f"⚠️ Deteksi Internal File: {len(catatan_dbl)} catatan duplikasi/header diperbaiki otomatis", expanded=True):
+                            for item_cat in catatan_dbl:
+                                st.markdown(f"- {item_cat}")
+
                     st.success(f"✅ Terdeteksi format **{fmt_str}** — berhasil memvalidasi **{len(df_siap)} baris data** siap disimpan.")
                     st.markdown("##### 👀 Pratinjau Data Sebelum Disimpan")
                     render_tabel_tanpa_garis(
@@ -2859,9 +2869,10 @@ elif menu == "➕ Tambah Data TO (Admin)":
 
                     st.write("")
                     mode_simpan = st.radio(
-                        "Pengaturan Duplikasi Data",
+                        "Pengaturan Anti-Double (Duplikasi Data)",
                         [
-                            "Perbarui jika NIS + Seri TO sudah ada (Upsert)",
+                            "Perbarui jika NIS / Nama + Seri TO sudah ada (Upsert)",
+                            "Lewati jika data double sudah ada (Skip Double)",
                             "Tambahkan semua baris sebagai record baru"
                         ],
                         horizontal=True,
@@ -2869,14 +2880,11 @@ elif menu == "➕ Tambah Data TO (Admin)":
                     )
 
                     if st.button("💾 Simpan Semua Data ke Database", type="primary", use_container_width=True):
-                        jml_baru, jml_ubah = simpan_batch_nilai_to(df_siap, mode_simpan)
+                        jml_baru, jml_ubah, jml_skip = simpan_batch_nilai_to(df_siap, mode_simpan)
                         st.success(
-                            f"🎉 Proses selesai! **{jml_baru} data baru** ditambahkan dan **{jml_ubah} data lama** diperbarui."
+                            f"🎉 Proses selesai! **{jml_baru} data baru** ditambahkan, **{jml_ubah} data lama** diperbarui, dan **{jml_skip} data double/identik** dilewati."
                         )
 
-    # ==========================================
-    # TAB 3: INPUT MANUAL SATUAN
-    # ==========================================
     with tab_manual:
         st.write("")
         with st.container(border=True):
@@ -2884,13 +2892,13 @@ elif menu == "➕ Tambah Data TO (Admin)":
                 st.subheader("📌 Informasi Siswa & TO")
                 c1, c2, c3, c4 = st.columns(4)
                 with c1:
-                    nis = st.text_input("NIS Siswa", placeholder="Contoh: SISWA-21")
+                    nis = st.text_input("NIS Siswa", placeholder="Contoh: SISWA-01")
                 with c2:
                     nama = st.text_input("Nama Siswa", placeholder="Contoh: Budi Santoso")
                 with c3:
                     kategori = st.selectbox("Kategori TO", ["Internal", "Eksternal"])
                 with c4:
-                    nama_to = st.text_input("Nama/Seri TO", placeholder="Contoh: TO 4")
+                    nama_to = st.text_input("Nama/Seri TO", placeholder="Contoh: TO 1")
 
                 tanggal = st.date_input("Tanggal Pelaksanaan", value=date.today())
 
@@ -2913,6 +2921,15 @@ elif menu == "➕ Tambah Data TO (Admin)":
                         min_value=0.0, max_value=1000.0, value=0.0, step=0.01
                     )
 
+                aksi_jika_double = st.radio(
+                    "Jika data siswa + Seri TO yang sama sudah ada (Double):",
+                    [
+                        "Tolak & beri peringatan (Cegah Double)",
+                        "Timpa / Perbarui data lama dengan nilai baru ini"
+                    ],
+                    horizontal=True
+                )
+
                 submitted = st.form_submit_button("Simpan Data Nilai", use_container_width=True)
                 if submitted:
                     if not nis.strip() or not nama.strip() or not nama_to.strip():
@@ -2923,25 +2940,60 @@ elif menu == "➕ Tambah Data TO (Admin)":
                         else:
                             final_total_utbk = manual_total_utbk
 
-                        with get_connection() as conn:
-                            cursor = conn.cursor()
-                            cursor.execute('''
-                                INSERT INTO nilai_to (
-                                    nis, nama, kategori, nama_to, tanggal,
-                                    utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
-                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                            ''', (
-                                nis.strip(), nama.strip(), kategori, nama_to.strip(), str(tanggal),
-                                utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, final_total_utbk
-                            ))
-                            conn.commit()
-                        st.success(f"✅ Data nilai TO '{nama_to}' untuk {nama} berhasil disimpan! (Skor UTBK: {final_total_utbk})")
+                        nm_low = normalisasi_kunci(nama)
+                        nis_low = normalisasi_kunci(nis)
+                        to_low = normalisasi_kunci(nama_to)
+
+                        existing_id = None
+                        if not df_db_existing.empty:
+                            for _, er in df_db_existing.iterrows():
+                                if normalisasi_kunci(er["nama_to"]) == to_low and (
+                                    normalisasi_kunci(er["nama"]) == nm_low or normalisasi_kunci(er["nis"]) == nis_low
+                                ):
+                                    existing_id = int(er["id"])
+                                    break
+
+                        if existing_id is not None and aksi_jika_double == "Tolak & beri peringatan (Cegah Double)":
+                            st.error(
+                                f"⚠️ **Data Double Terdeteksi!** Nilai untuk **{nama.strip()}** pada **{nama_to.strip()}** "
+                                f"sudah terdaftar di database (ID #{existing_id}). Pilih opsi **Timpa / Perbarui data lama** jika ingin menggantinya."
+                            )
+                        elif existing_id is not None:
+                            with get_connection() as conn:
+                                cursor = conn.cursor()
+                                cursor.execute("""
+                                    UPDATE nilai_to SET
+                                        nis=?, nama=?, kategori=?, nama_to=?, tanggal=?,
+                                        utbk_pu=?, utbk_pk=?, utbk_ppu=?, utbk_pbm=?,
+                                        utbk_lit_indo=?, utbk_lit_ing=?, utbk_pm=?, total_utbk=?
+                                    WHERE id=?
+                                """, (
+                                    nis.strip(), nama.strip(), kategori, nama_to.strip(), str(tanggal),
+                                    utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, final_total_utbk,
+                                    existing_id
+                                ))
+                                conn.commit()
+                            st.success(f"🔄 Data lama diperbarui! Nilai TO '{nama_to}' untuk {nama} berhasil di-update (Skor UTBK: {final_total_utbk}).")
+                        else:
+                            with get_connection() as conn:
+                                cursor = conn.cursor()
+                                cursor.execute("""
+                                    INSERT INTO nilai_to (
+                                        nis, nama, kategori, nama_to, tanggal,
+                                        utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
+                                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                """, (
+                                    nis.strip(), nama.strip(), kategori, nama_to.strip(), str(tanggal),
+                                    utbk_pu, utbk_pk, utbk_ppu, utbk_pbm, utbk_lit_indo, utbk_lit_ing, utbk_pm, final_total_utbk
+                                ))
+                                conn.commit()
+                            st.success(f"✅ Data nilai TO '{nama_to}' untuk {nama} berhasil disimpan! (Skor UTBK: {final_total_utbk})")
 
 # ==========================================
-# 3. EDIT & HAPUS BANYAK DATA TO SEKALIGUS (BULK UPDATE/DELETE - ADMIN ONLY)
+# 3. EDIT, DETEKSI DOUBLE & HAPUS BANYAK DATA TO (ADMIN ONLY)
 # ==========================================
 elif menu == "✏️ Edit / Hapus Data TO (Admin)":
-    st.title("✏️ Edit & Hapus Data TO (Admin)")
+    st.title("✏️ Edit, Deteksi Double & Hapus Data TO (Admin)")
 
     with get_connection() as conn:
         df_edit = pd.read_sql_query("""
@@ -2954,7 +3006,7 @@ elif menu == "✏️ Edit / Hapus Data TO (Admin)":
         """, conn)
 
     if df_edit.empty:
-        st.info("Belum ada data nilai untuk dikelola.")
+        st.info("Database masih kosong (polosan). Silakan tambahkan data terlebih dahulu di menu **➕ Tambah Data TO (Admin)**.")
     else:
         df_edit["id"] = df_edit["id"].astype("int64")
         for col_str in ["nis", "nama", "kategori", "nama_to", "tanggal"]:
@@ -2964,53 +3016,95 @@ elif menu == "✏️ Edit / Hapus Data TO (Admin)":
         for col_num in kolom_numerik_edit:
             df_edit[col_num] = pd.to_numeric(df_edit[col_num], errors="coerce").fillna(0.0).astype("float64")
 
-        with st.container(border=True):
-            st.markdown("##### 🔍 Filter Data yang Akan Diedit / Dihapus")
-            fc1, fc2, fc3 = st.columns(3)
-            with fc1:
-                opsi_to_edit = ["Semua Seri TO"] + sorted(df_edit["nama_to"].unique().tolist())
-                filter_to_edit = st.selectbox("Filter Seri TO", opsi_to_edit, key="bulk_filter_to")
-            with fc2:
-                opsi_kat_edit = ["Semua Kategori"] + sorted(df_edit["kategori"].unique().tolist())
-                filter_kat_edit = st.selectbox("Filter Kategori TO", opsi_kat_edit, key="bulk_filter_kat")
-            with fc3:
-                cari_siswa_edit = st.text_input(
-                    "Cari Nama / NIS Siswa",
-                    placeholder="Ketik sebagian nama atau NIS...",
-                    key="bulk_search_siswa"
-                )
+        df_dbl_all, ids_dbl_rekom = deteksi_data_double_db(df_edit)
+        label_tab_double = (
+            f"🔍 Deteksi & Bersihkan Data Double ({len(ids_dbl_rekom)} Double)"
+            if len(ids_dbl_rekom) > 0
+            else "🔍 Deteksi & Bersihkan Data Double (0)"
+        )
 
-        df_filtered_edit = df_edit.copy()
-        if filter_to_edit != "Semua Seri TO":
-            df_filtered_edit = df_filtered_edit[df_filtered_edit["nama_to"] == filter_to_edit]
-        if filter_kat_edit != "Semua Kategori":
-            df_filtered_edit = df_filtered_edit[df_filtered_edit["kategori"] == filter_kat_edit]
-        if cari_siswa_edit.strip():
-            kw = cari_siswa_edit.strip().lower()
-            mask_kw = (
-                df_filtered_edit["nama"].str.lower().str.contains(kw, na=False)
-                | df_filtered_edit["nis"].str.lower().str.contains(kw, na=False)
-            )
-            df_filtered_edit = df_filtered_edit[mask_kw]
-
-        st.caption(f"Menampilkan **{len(df_filtered_edit)}** dari **{len(df_edit)}** total record di database.")
-
-        tab_edit_link, tab_bulk_edit, tab_bulk_delete = st.tabs([
+        tab_double, tab_edit_link, tab_bulk_edit, tab_bulk_delete = st.tabs([
+            label_tab_double,
             "🔗 Update / Edit via Link Google Sheets, Excel, atau CSV",
             "✏️ Edit Langsung di Tabel (Interaktif)",
             "🗑️ Hapus Banyak Data Sekaligus (Bulk Delete)"
         ])
 
-        # ==========================================
-        # TAB 1: UPDATE / EDIT VIA LINK GOOGLE SHEETS, EXCEL, ATAU CSV
-        # ==========================================
+        with tab_double:
+            st.write("")
+            with st.container(border=True):
+                st.subheader("🔍 Pemindai Data Double (Duplikat) di Database")
+                st.caption(
+                    "Sistem otomatis memeriksa record yang memiliki **Nama Siswa + Seri TO** sama (termasuk perbedaan huruf besar/kecil atau spasi) "
+                    "maupun **NIS + Seri TO** yang ganda."
+                )
+
+                if df_dbl_all.empty:
+                    st.success("✅ **Bersih! Tidak ditemukan data double (duplikat)** di dalam database saat ini.")
+                else:
+                    jml_grup = df_dbl_all["Grup"].nunique()
+                    d1, d2, d3 = st.columns(3)
+                    with d1:
+                        st.markdown(f"""
+                            <div class="kpi-card">
+                                <div class="kpi-label">Grup Duplikat</div>
+                                <div class="kpi-value" style="color:#D97706;">{jml_grup} grup</div>
+                                <div class="kpi-sub" style="color:#64748B;">Pasangan Siswa + Seri TO ganda</div>
+                            </div>
+                        """, unsafe_allow_html=True)
+                    with d2:
+                        st.markdown(f"""
+                            <div class="kpi-card">
+                                <div class="kpi-label">Record Akan Dipertahankan</div>
+                                <div class="kpi-value" style="color:#059669;">{jml_grup} baris</div>
+                                <div class="kpi-sub">Skor terlengkap & ID terbaru</div>
+                            </div>
+                        """, unsafe_allow_html=True)
+                    with d3:
+                        st.markdown(f"""
+                            <div class="kpi-card">
+                                <div class="kpi-label">Record Double Siap Dihapus</div>
+                                <div class="kpi-value" style="color:#E11D48;">{len(ids_dbl_rekom)} baris</div>
+                                <div class="kpi-sub" style="color:#E11D48;">Kelebihan duplikasi</div>
+                            </div>
+                        """, unsafe_allow_html=True)
+
+                    st.write("")
+                    st.markdown("##### 📋 Daftar Rincian Data Double yang Terdeteksi")
+                    render_tabel_tanpa_garis(
+                        df_dbl_all,
+                        height=380,
+                        right_cols=["Rata2 UTBK"],
+                        accent_cols=["Status Rekomendasi", "Rata2 UTBK"],
+                        muted_cols=["ID DB", "NIS", "Tanggal"]
+                    )
+
+                    st.write("")
+                    konfirm_auto_dbl = st.checkbox(
+                        f"Saya yakin ingin menghapus {len(ids_dbl_rekom)} baris double dan menyisakan 1 data utama untuk setiap siswa & seri TO",
+                        key="konfirm_bersihkan_double"
+                    )
+                    if st.button(
+                        f"🧹 Bersihkan Semua Data Double Sekarang ({len(ids_dbl_rekom)} Baris)",
+                        type="primary",
+                        disabled=not konfirm_auto_dbl,
+                        use_container_width=True
+                    ):
+                        placeholders = ",".join(["?"] * len(ids_dbl_rekom))
+                        with get_connection() as conn:
+                            cursor = conn.cursor()
+                            cursor.execute(f"DELETE FROM nilai_to WHERE id IN ({placeholders})", ids_dbl_rekom)
+                            conn.commit()
+                        st.success(f"🎉 Berhasil menghapus **{len(ids_dbl_rekom)} data double**! Database sekarang bebas duplikasi.")
+                        st.rerun()
+
         with tab_edit_link:
             st.write("")
             with st.container(border=True):
                 st.subheader("1️⃣ Muat Perubahan dari Tautan Google Sheets / Drive / File")
                 st.caption(
                     "Mendukung format **Multi-Sheet Per Siswa** (`1 tab = 1 siswa`) maupun **Tabel Datar**. "
-                    "Anda juga dapat mencentang opsi **Simpan sebagai Tautan Auto-Sync** agar perubahan berikutnya di Google Sheets langsung sinkron otomatis."
+                    "Otomatis mendeteksi perubahan baris maupun data double."
                 )
 
                 sumber_update = st.radio(
@@ -3047,7 +3141,7 @@ elif menu == "✏️ Edit / Hapus Data TO (Admin)":
                         nama_file_upd = uploaded_edit_file.name
 
                 if raw_bytes_upd is not None:
-                    df_siap_upd, err_upd, fmt_upd = parse_bytes_spreadsheet(
+                    df_siap_upd, err_upd, fmt_upd, catatan_dbl_upd = parse_bytes_spreadsheet(
                         raw_bytes=raw_bytes_upd,
                         filename=nama_file_upd,
                         existing_df=df_edit,
@@ -3056,6 +3150,11 @@ elif menu == "✏️ Edit / Hapus Data TO (Admin)":
                     if err_upd or df_siap_upd is None:
                         st.error(f"❌ {err_upd}")
                     else:
+                        if catatan_dbl_upd:
+                            with st.expander(f"⚠️ Deteksi Internal File: {len(catatan_dbl_upd)} duplikasi diperbaiki otomatis", expanded=True):
+                                for item_c in catatan_dbl_upd:
+                                    st.markdown(f"- {item_c}")
+
                         st.info(f"Format terdeteksi: **{fmt_upd}** ({len(df_siap_upd)} baris data terbaca).")
                         auto_recalc_link = st.checkbox(
                             "Hitung ulang `total_utbk` otomatis dari rata-rata 7 sub-tes jika skor sub-tes diubah",
@@ -3111,7 +3210,7 @@ elif menu == "✏️ Edit / Hapus Data TO (Admin)":
                         ikut_insert_baru = True
                         if len(list_ins) > 0:
                             ikut_insert_baru = st.checkbox(
-                                f"Tambahkan juga {len(list_ins)} baris baru yang belum ada di database (mis. seri TO baru atau siswa baru)",
+                                f"Tambahkan juga {len(list_ins)} baris baru yang belum ada di database",
                                 value=True,
                                 key="edit_link_insert_new"
                             )
@@ -3134,21 +3233,21 @@ elif menu == "✏️ Edit / Hapus Data TO (Admin)":
                             with get_connection() as conn:
                                 cursor = conn.cursor()
                                 if len(list_upd) > 0:
-                                    cursor.executemany('''
+                                    cursor.executemany("""
                                         UPDATE nilai_to SET
                                             nis=?, nama=?, kategori=?, nama_to=?, tanggal=?,
                                             utbk_pu=?, utbk_pk=?, utbk_ppu=?, utbk_pbm=?,
                                             utbk_lit_indo=?, utbk_lit_ing=?, utbk_pm=?, total_utbk=?
                                         WHERE id=?
-                                    ''', list_upd)
+                                    """, list_upd)
                                 if ikut_insert_baru and len(list_ins) > 0:
-                                    cursor.executemany('''
+                                    cursor.executemany("""
                                         INSERT INTO nilai_to (
                                             nis, nama, kategori, nama_to, tanggal,
                                             utbk_pu, utbk_pk, utbk_ppu, utbk_pbm,
                                             utbk_lit_indo, utbk_lit_ing, utbk_pm, total_utbk
                                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                                    ''', list_ins)
+                                    """, list_ins)
                                 conn.commit()
 
                             if simpan_sebagai_autosync and gsheet_edit_url.strip():
@@ -3168,129 +3267,147 @@ elif menu == "✏️ Edit / Hapus Data TO (Admin)":
                             st.success(pesan_sukses + "!")
                             st.rerun()
 
-        # ==========================================
-        # TAB 2: BULK EDIT VIA DATA EDITOR
-        # ==========================================
         with tab_bulk_edit:
             st.write("")
-            if df_filtered_edit.empty:
-                st.info("Tidak ada data yang sesuai filter untuk diedit.")
-            else:
-                with st.container(border=True):
-                    st.markdown("##### 📝 Ubah Nilai Langsung pada Tabel (Banyak Baris & Kolom Sekaligus)")
-                    st.caption("Klik ganda pada sel yang ingin diubah seperti di Excel/Google Sheets. Kolom `id` dikunci otomatis.")
+            with st.container(border=True):
+                st.markdown("##### 📝 Ubah Nilai Langsung pada Tabel (Banyak Baris & Kolom Sekaligus)")
+                st.caption("Klik ganda pada sel yang ingin diubah seperti di Excel/Google Sheets. Kolom `id` dikunci otomatis.")
 
-                    auto_recalc_utbk = st.checkbox(
-                        "Hitung ulang `total_utbk` otomatis dari rata-rata 7 sub-tes UTBK jika ada skor sub-tes yang diubah",
-                        value=True,
-                        key="bulk_auto_recalc"
+                fc1, fc2, fc3 = st.columns(3)
+                with fc1:
+                    opsi_to_edit = ["Semua Seri TO"] + sorted(df_edit["nama_to"].unique().tolist())
+                    filter_to_edit = st.selectbox("Filter Seri TO", opsi_to_edit, key="bulk_filter_to")
+                with fc2:
+                    opsi_kat_edit = ["Semua Kategori"] + sorted(df_edit["kategori"].unique().tolist())
+                    filter_kat_edit = st.selectbox("Filter Kategori TO", opsi_kat_edit, key="bulk_filter_kat")
+                with fc3:
+                    cari_siswa_edit = st.text_input(
+                        "Cari Nama / NIS Siswa",
+                        placeholder="Ketik sebagian nama atau NIS...",
+                        key="bulk_search_siswa"
                     )
 
-                    df_base_edit = df_filtered_edit.reset_index(drop=True)
-                    edited_df = st.data_editor(
-                        df_base_edit,
-                        use_container_width=True,
-                        height=460,
-                        num_rows="fixed",
-                        hide_index=True,
-                        key=f"bulk_data_editor_{filter_to_edit}_{filter_kat_edit}_{cari_siswa_edit}_{len(df_base_edit)}",
-                        column_config={
-                            "id": st.column_config.NumberColumn("ID", disabled=True, width="small"),
-                            "nis": st.column_config.TextColumn("NIS", required=True),
-                            "nama": st.column_config.TextColumn("Nama Siswa", required=True),
-                            "kategori": st.column_config.SelectboxColumn("Kategori", options=["Internal", "Eksternal"], required=True),
-                            "nama_to": st.column_config.TextColumn("Seri TO", required=True),
-                            "tanggal": st.column_config.TextColumn("Tanggal (YYYY-MM-DD)", required=True),
-                            "utbk_pu": st.column_config.NumberColumn("PU", min_value=0.0, max_value=1000.0, step=1.0),
-                            "utbk_pk": st.column_config.NumberColumn("PK", min_value=0.0, max_value=1000.0, step=1.0),
-                            "utbk_ppu": st.column_config.NumberColumn("PPU", min_value=0.0, max_value=1000.0, step=1.0),
-                            "utbk_pbm": st.column_config.NumberColumn("PBM", min_value=0.0, max_value=1000.0, step=1.0),
-                            "utbk_lit_indo": st.column_config.NumberColumn("Lit. Indo", min_value=0.0, max_value=1000.0, step=1.0),
-                            "utbk_lit_ing": st.column_config.NumberColumn("Lit. Ing", min_value=0.0, max_value=1000.0, step=1.0),
-                            "utbk_pm": st.column_config.NumberColumn("PM", min_value=0.0, max_value=1000.0, step=1.0),
-                            "total_utbk": st.column_config.NumberColumn("Rata2 UTBK", min_value=0.0, max_value=1000.0, step=0.01),
-                        }
+                df_filtered_edit = df_edit.copy()
+                if filter_to_edit != "Semua Seri TO":
+                    df_filtered_edit = df_filtered_edit[df_filtered_edit["nama_to"] == filter_to_edit]
+                if filter_kat_edit != "Semua Kategori":
+                    df_filtered_edit = df_filtered_edit[df_filtered_edit["kategori"] == filter_kat_edit]
+                if cari_siswa_edit.strip():
+                    kw = cari_siswa_edit.strip().lower()
+                    mask_kw = (
+                        df_filtered_edit["nama"].str.lower().str.contains(kw, na=False)
+                        | df_filtered_edit["nis"].str.lower().str.contains(kw, na=False)
                     )
+                    df_filtered_edit = df_filtered_edit[mask_kw]
 
-                    semua_kolom_cek = [c for c in df_base_edit.columns if c != "id"]
-                    baris_berubah = []
+                auto_recalc_utbk = st.checkbox(
+                    "Hitung ulang `total_utbk` otomatis dari rata-rata 7 sub-tes UTBK jika ada skor sub-tes yang diubah",
+                    value=True,
+                    key="bulk_auto_recalc"
+                )
 
-                    for idx_r in range(len(edited_df)):
-                        row_baru = edited_df.iloc[idx_r]
-                        row_lama = df_base_edit.iloc[idx_r]
-                        ada_perubahan = False
-                        subtes_berubah = False
-                        total_manual_berubah = False
+                df_base_edit = df_filtered_edit.reset_index(drop=True)
+                edited_df = st.data_editor(
+                    df_base_edit,
+                    use_container_width=True,
+                    height=440,
+                    num_rows="fixed",
+                    hide_index=True,
+                    key=f"bulk_data_editor_{filter_to_edit}_{filter_kat_edit}_{cari_siswa_edit}_{len(df_base_edit)}",
+                    column_config={
+                        "id": st.column_config.NumberColumn("ID", disabled=True, width="small"),
+                        "nis": st.column_config.TextColumn("NIS", required=True),
+                        "nama": st.column_config.TextColumn("Nama Siswa", required=True),
+                        "kategori": st.column_config.SelectboxColumn("Kategori", options=["Internal", "Eksternal"], required=True),
+                        "nama_to": st.column_config.TextColumn("Seri TO", required=True),
+                        "tanggal": st.column_config.TextColumn("Tanggal (YYYY-MM-DD)", required=True),
+                        "utbk_pu": st.column_config.NumberColumn("PU", min_value=0.0, max_value=1000.0, step=1.0),
+                        "utbk_pk": st.column_config.NumberColumn("PK", min_value=0.0, max_value=1000.0, step=1.0),
+                        "utbk_ppu": st.column_config.NumberColumn("PPU", min_value=0.0, max_value=1000.0, step=1.0),
+                        "utbk_pbm": st.column_config.NumberColumn("PBM", min_value=0.0, max_value=1000.0, step=1.0),
+                        "utbk_lit_indo": st.column_config.NumberColumn("Lit. Indo", min_value=0.0, max_value=1000.0, step=1.0),
+                        "utbk_lit_ing": st.column_config.NumberColumn("Lit. Ing", min_value=0.0, max_value=1000.0, step=1.0),
+                        "utbk_pm": st.column_config.NumberColumn("PM", min_value=0.0, max_value=1000.0, step=1.0),
+                        "total_utbk": st.column_config.NumberColumn("Rata2 UTBK", min_value=0.0, max_value=1000.0, step=0.01),
+                    }
+                )
 
-                        for col in semua_kolom_cek:
-                            if col in kolom_numerik_edit:
-                                v_baru = float(row_baru[col]) if pd.notna(row_baru[col]) else 0.0
-                                v_lama = float(row_lama[col]) if pd.notna(row_lama[col]) else 0.0
-                                if round(v_baru, 4) != round(v_lama, 4):
-                                    ada_perubahan = True
-                                    if col in SUB_UTBK_COLS:
-                                        subtes_berubah = True
-                                    elif col == "total_utbk":
-                                        total_manual_berubah = True
-                            else:
-                                s_baru = str(row_baru[col]).strip() if pd.notna(row_baru[col]) else ""
-                                s_lama = str(row_lama[col]).strip() if pd.notna(row_lama[col]) else ""
-                                if s_baru != s_lama:
-                                    ada_perubahan = True
+                semua_kolom_cek = [c for c in df_base_edit.columns if c != "id"]
+                baris_berubah = []
 
-                        if ada_perubahan:
-                            final_tot = float(row_baru["total_utbk"]) if pd.notna(row_baru["total_utbk"]) else 0.0
-                            if auto_recalc_utbk and ((subtes_berubah and not total_manual_berubah) or final_tot == 0.0):
-                                final_tot = round(
-                                    sum(float(row_baru[c]) if pd.notna(row_baru[c]) else 0.0 for c in SUB_UTBK_COLS) / 7.0,
-                                    2
-                                )
+                for idx_r in range(len(edited_df)):
+                    row_baru = edited_df.iloc[idx_r]
+                    row_lama = df_base_edit.iloc[idx_r]
+                    ada_perubahan = False
+                    subtes_berubah = False
+                    total_manual_berubah = False
 
-                            baris_berubah.append((
-                                str(row_baru["nis"]).strip(),
-                                str(row_baru["nama"]).strip(),
-                                "Internal" if str(row_baru["kategori"]).strip() == "Internal" else "Eksternal",
-                                str(row_baru["nama_to"]).strip(),
-                                str(row_baru["tanggal"]).strip(),
-                                float(row_baru["utbk_pu"]),
-                                float(row_baru["utbk_pk"]),
-                                float(row_baru["utbk_ppu"]),
-                                float(row_baru["utbk_pbm"]),
-                                float(row_baru["utbk_lit_indo"]),
-                                float(row_baru["utbk_lit_ing"]),
-                                float(row_baru["utbk_pm"]),
-                                final_tot,
-                                int(row_baru["id"])
-                            ))
+                    for col in semua_kolom_cek:
+                        if col in kolom_numerik_edit:
+                            v_baru = float(row_baru[col]) if pd.notna(row_baru[col]) else 0.0
+                            v_lama = float(row_lama[col]) if pd.notna(row_lama[col]) else 0.0
+                            if round(v_baru, 4) != round(v_lama, 4):
+                                ada_perubahan = True
+                                if col in SUB_UTBK_COLS:
+                                    subtes_berubah = True
+                                elif col == "total_utbk":
+                                    total_manual_berubah = True
+                        else:
+                            s_baru = str(row_baru[col]).strip() if pd.notna(row_baru[col]) else ""
+                            s_lama = str(row_lama[col]).strip() if pd.notna(row_lama[col]) else ""
+                            if s_baru != s_lama:
+                                ada_perubahan = True
 
-                    st.write("")
-                    if len(baris_berubah) > 0:
-                        st.info(f"Terdeteksi **{len(baris_berubah)} baris** yang dimodifikasi dan siap diperbarui.")
-                    else:
-                        st.caption("Belum ada perubahan pada sel tabel di atas.")
+                    if ada_perubahan:
+                        final_tot = float(row_baru["total_utbk"]) if pd.notna(row_baru["total_utbk"]) else 0.0
+                        if auto_recalc_utbk and ((subtes_berubah and not total_manual_berubah) or final_tot == 0.0):
+                            final_tot = round(
+                                sum(float(row_baru[c]) if pd.notna(row_baru[c]) else 0.0 for c in SUB_UTBK_COLS) / 7.0,
+                                2
+                            )
 
-                    if st.button(
-                        f"💾 Simpan Semua Perubahan ({len(baris_berubah)} Baris)",
-                        type="primary",
-                        disabled=(len(baris_berubah) == 0),
-                        use_container_width=True
-                    ):
-                        with get_connection() as conn:
-                            cursor = conn.cursor()
-                            cursor.executemany('''
-                                UPDATE nilai_to SET
-                                    nis=?, nama=?, kategori=?, nama_to=?, tanggal=?,
-                                    utbk_pu=?, utbk_pk=?, utbk_ppu=?, utbk_pbm=?,
-                                    utbk_lit_indo=?, utbk_lit_ing=?, utbk_pm=?, total_utbk=?
-                                WHERE id=?
-                            ''', baris_berubah)
-                            conn.commit()
-                        st.success(f"✅ Berhasil memperbarui **{len(baris_berubah)} baris data** sekaligus!")
-                        st.rerun()
+                        baris_berubah.append((
+                            str(row_baru["nis"]).strip(),
+                            str(row_baru["nama"]).strip(),
+                            "Internal" if str(row_baru["kategori"]).strip() == "Internal" else "Eksternal",
+                            str(row_baru["nama_to"]).strip(),
+                            str(row_baru["tanggal"]).strip(),
+                            float(row_baru["utbk_pu"]),
+                            float(row_baru["utbk_pk"]),
+                            float(row_baru["utbk_ppu"]),
+                            float(row_baru["utbk_pbm"]),
+                            float(row_baru["utbk_lit_indo"]),
+                            float(row_baru["utbk_lit_ing"]),
+                            float(row_baru["utbk_pm"]),
+                            final_tot,
+                            int(row_baru["id"])
+                        ))
 
-        # ==========================================
-        # TAB 3: BULK DELETE (CENTANG BANYAK & PER KRITERIA)
-        # ==========================================
+                st.write("")
+                if len(baris_berubah) > 0:
+                    st.info(f"Terdeteksi **{len(baris_berubah)} baris** yang dimodifikasi dan siap diperbarui.")
+                else:
+                    st.caption("Belum ada perubahan pada sel tabel di atas.")
+
+                if st.button(
+                    f"💾 Simpan Semua Perubahan ({len(baris_berubah)} Baris)",
+                    type="primary",
+                    disabled=(len(baris_berubah) == 0),
+                    use_container_width=True
+                ):
+                    with get_connection() as conn:
+                        cursor = conn.cursor()
+                        cursor.executemany("""
+                            UPDATE nilai_to SET
+                                nis=?, nama=?, kategori=?, nama_to=?, tanggal=?,
+                                utbk_pu=?, utbk_pk=?, utbk_ppu=?, utbk_pbm=?,
+                                utbk_lit_indo=?, utbk_lit_ing=?, utbk_pm=?, total_utbk=?
+                            WHERE id=?
+                        """, baris_berubah)
+                        conn.commit()
+                    st.success(f"✅ Berhasil memperbarui **{len(baris_berubah)} baris data** sekaligus!")
+                    st.rerun()
+
         with tab_bulk_delete:
             st.write("")
 
@@ -3303,84 +3420,81 @@ elif menu == "✏️ Edit / Hapus Data TO (Admin)":
                 if "bulk_del_version" not in st.session_state:
                     st.session_state["bulk_del_version"] = 0
 
-                if not df_filtered_edit.empty:
-                    b_sel1, b_sel2, _ = st.columns([1.2, 1.2, 2.6])
-                    with b_sel1:
-                        if st.button(f"☑️ Centang Semua ({len(df_filtered_edit)} Baris)", use_container_width=True):
-                            st.session_state["bulk_del_select_all"] = True
-                            st.session_state["bulk_del_version"] += 1
-                            st.rerun()
-                    with b_sel2:
-                        if st.button("⬜ Kosongkan Centang", use_container_width=True):
-                            st.session_state["bulk_del_select_all"] = False
-                            st.session_state["bulk_del_version"] += 1
-                            st.rerun()
+                b_sel1, b_sel2, _ = st.columns([1.2, 1.2, 2.6])
+                with b_sel1:
+                    if st.button(f"☑️ Centang Semua ({len(df_edit)} Baris)", use_container_width=True):
+                        st.session_state["bulk_del_select_all"] = True
+                        st.session_state["bulk_del_version"] += 1
+                        st.rerun()
+                with b_sel2:
+                    if st.button("⬜ Kosongkan Centang", use_container_width=True):
+                        st.session_state["bulk_del_select_all"] = False
+                        st.session_state["bulk_del_version"] += 1
+                        st.rerun()
 
-                    df_del_table = df_filtered_edit[
-                        ["id", "nis", "nama", "kategori", "nama_to", "tanggal", "total_utbk"]
-                    ].reset_index(drop=True)
-                    df_del_table.insert(0, "Pilih", bool(st.session_state["bulk_del_select_all"]))
+                df_del_table = df_edit[
+                    ["id", "nis", "nama", "kategori", "nama_to", "tanggal", "total_utbk"]
+                ].reset_index(drop=True)
+                df_del_table.insert(0, "Pilih", bool(st.session_state["bulk_del_select_all"]))
 
-                    edited_del_df = st.data_editor(
-                        df_del_table,
-                        use_container_width=True,
-                        height=380,
-                        hide_index=True,
-                        num_rows="fixed",
-                        key=f"bulk_del_editor_{filter_to_edit}_{filter_kat_edit}_{cari_siswa_edit}_{st.session_state['bulk_del_version']}",
-                        column_config={
-                            "Pilih": st.column_config.CheckboxColumn("Pilih Hapus", default=False, width="small"),
-                            "id": st.column_config.NumberColumn("ID", disabled=True, width="small"),
-                            "nis": st.column_config.TextColumn("NIS", disabled=True),
-                            "nama": st.column_config.TextColumn("Nama Siswa", disabled=True),
-                            "kategori": st.column_config.TextColumn("Kategori", disabled=True),
-                            "nama_to": st.column_config.TextColumn("Seri TO", disabled=True),
-                            "tanggal": st.column_config.TextColumn("Tanggal", disabled=True),
-                            "total_utbk": st.column_config.NumberColumn("Rata2 UTBK", disabled=True, format="%.2f"),
-                        }
+                edited_del_df = st.data_editor(
+                    df_del_table,
+                    use_container_width=True,
+                    height=380,
+                    hide_index=True,
+                    num_rows="fixed",
+                    key=f"bulk_del_editor_{st.session_state['bulk_del_version']}",
+                    column_config={
+                        "Pilih": st.column_config.CheckboxColumn("Pilih Hapus", default=False, width="small"),
+                        "id": st.column_config.NumberColumn("ID", disabled=True, width="small"),
+                        "nis": st.column_config.TextColumn("NIS", disabled=True),
+                        "nama": st.column_config.TextColumn("Nama Siswa", disabled=True),
+                        "kategori": st.column_config.TextColumn("Kategori", disabled=True),
+                        "nama_to": st.column_config.TextColumn("Seri TO", disabled=True),
+                        "tanggal": st.column_config.TextColumn("Tanggal", disabled=True),
+                        "total_utbk": st.column_config.NumberColumn("Rata2 UTBK", disabled=True, format="%.2f"),
+                    }
+                )
+
+                selected_del_rows = edited_del_df[edited_del_df["Pilih"] == True]
+                selected_ids = selected_del_rows["id"].astype(int).tolist()
+
+                if len(selected_ids) > 0:
+                    contoh_nama = ", ".join(
+                        f"{r['nama']} ({r['nama_to']})"
+                        for _, r in selected_del_rows.head(5).iterrows()
                     )
+                    if len(selected_ids) > 5:
+                        contoh_nama += f", ... (+{len(selected_ids) - 5} data lainnya)"
 
-                    selected_del_rows = edited_del_df[edited_del_df["Pilih"] == True]
-                    selected_ids = selected_del_rows["id"].astype(int).tolist()
-
-                    if len(selected_ids) > 0:
-                        contoh_nama = ", ".join(
-                            f"{r['nama']} ({r['nama_to']})"
-                            for _, r in selected_del_rows.head(5).iterrows()
-                        )
-                        if len(selected_ids) > 5:
-                            contoh_nama += f", ... (+{len(selected_ids) - 5} data lainnya)"
-
-                        st.warning(f"⚠️ **{len(selected_ids)} data dipilih untuk dihapus:** {contoh_nama}")
-                        konfirm_centang = st.checkbox(
-                            f"Saya yakin ingin menghapus permanen {len(selected_ids)} data tercentang di atas",
-                            key="konfirm_hapus_centang"
-                        )
-                        if st.button(
-                            f"🗑️ Hapus {len(selected_ids)} Data Tercentang",
-                            type="primary",
-                            disabled=not konfirm_centang,
-                            use_container_width=True
-                        ):
-                            placeholders = ",".join(["?"] * len(selected_ids))
-                            with get_connection() as conn:
-                                cursor = conn.cursor()
-                                cursor.execute(f"DELETE FROM nilai_to WHERE id IN ({placeholders})", selected_ids)
-                                conn.commit()
-                            st.session_state["bulk_del_select_all"] = False
-                            st.session_state["bulk_del_version"] += 1
-                            st.success(f"✅ Berhasil menghapus **{len(selected_ids)} data** dari database!")
-                            st.rerun()
-                    else:
-                        st.caption("Centang satu atau lebih baris pada kolom **Pilih Hapus** untuk menghapus.")
+                    st.warning(f"⚠️ **{len(selected_ids)} data dipilih untuk dihapus:** {contoh_nama}")
+                    konfirm_centang = st.checkbox(
+                        f"Saya yakin ingin menghapus permanen {len(selected_ids)} data tercentang di atas",
+                        key="konfirm_hapus_centang"
+                    )
+                    if st.button(
+                        f"🗑️ Hapus {len(selected_ids)} Data Tercentang",
+                        type="primary",
+                        disabled=not konfirm_centang,
+                        use_container_width=True
+                    ):
+                        placeholders = ",".join(["?"] * len(selected_ids))
+                        with get_connection() as conn:
+                            cursor = conn.cursor()
+                            cursor.execute(f"DELETE FROM nilai_to WHERE id IN ({placeholders})", selected_ids)
+                            conn.commit()
+                        st.session_state["bulk_del_select_all"] = False
+                        st.session_state["bulk_del_version"] += 1
+                        st.success(f"✅ Berhasil menghapus **{len(selected_ids)} data** dari database!")
+                        st.rerun()
                 else:
-                    st.info("Tidak ada data yang cocok dengan filter di atas.")
+                    st.caption("Centang satu atau lebih baris pada kolom **Pilih Hapus** untuk menghapus.")
 
             st.write("")
 
             with st.container(border=True):
-                st.markdown("##### ⚡ Metode 2: Hapus Massal Sekaligus Berdasarkan Kriteria")
-                st.caption("Cocok untuk menghapus seluruh peserta pada satu seri TO tertentu dalam satu klik.")
+                st.markdown("##### ⚡ Metode 2: Hapus Massal / Kosongkan Seluruh Data (Polosan)")
+                st.caption("Gunakan opsi paling kanan jika ingin mengosongkan seluruh isi database kembali menjadi 0 record.")
 
                 kriteria_hapus = st.radio(
                     "Pilih Kriteria Penghapusan Massal",
@@ -3388,7 +3502,7 @@ elif menu == "✏️ Edit / Hapus Data TO (Admin)":
                         "Berdasarkan Seri TO (Hapus 1 Seri TO penuh)",
                         "Berdasarkan Nama Siswa (Hapus semua TO milik 1 siswa)",
                         "Berdasarkan Kategori TO (Internal / Eksternal)",
-                        "Reset ke 60 Data Awal (Hapus semua data tambahan)"
+                        "Kosongkan Semua Data Nilai TO (Reset Polosan / 0 Data)"
                     ],
                     horizontal=True
                 )
@@ -3434,10 +3548,11 @@ elif menu == "✏️ Edit / Hapus Data TO (Admin)":
                     with get_connection() as conn:
                         cursor = conn.cursor()
                         cursor.execute(query_del, params_del)
+                        if kriteria_hapus == "Kosongkan Semua Data Nilai TO (Reset Polosan / 0 Data)":
+                            cursor.execute("DELETE FROM sqlite_sequence WHERE name='nilai_to'")
                         conn.commit()
-                    if kriteria_hapus == "Reset ke 60 Data Awal (Hapus semua data tambahan)":
-                        init_db()
-                    st.success(f"✅ Penghapusan massal berhasil dijalankan (**{len(target_df)} record** diproses)!")
+                    set_setting("gsheet_last_hash", "")
+                    st.success(f"✅ Penghapusan massal berhasil dijalankan (**{len(target_df)} record** dihapus)!")
                     st.rerun()
 
 # ==========================================
