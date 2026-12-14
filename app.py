@@ -217,6 +217,37 @@ st.markdown("""
         border-radius: 999px;
     }
 
+    .zone-legend-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        background: #F8FBFF;
+        border: 1px solid #D6E7FA;
+        border-radius: 10px;
+        padding: 8px 12px;
+        margin-bottom: 10px;
+    }
+    .zone-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 0.73rem;
+        font-weight: 600;
+        color: #1E293B;
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 999px;
+        padding: 2px 9px;
+        font-variant-numeric: tabular-nums;
+    }
+    .zone-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        display: inline-block;
+    }
+
     [data-testid="stDataFrame"],
     [data-testid="stTable"] {
         border: none !important;
@@ -343,9 +374,22 @@ WARNA_KATEGORI = {
     "< 400": "#E11D48"
 }
 
+ZONA_SKOR_GRAFIK = [
+    ("< 400", 0, 400, WARNA_KATEGORI["< 400"]),
+    ("400 - 449", 400, 450, WARNA_KATEGORI["400 - 449"]),
+    ("450 - 499", 450, 500, WARNA_KATEGORI["450 - 499"]),
+    ("500 - 549", 500, 550, WARNA_KATEGORI["500 - 549"]),
+    ("550 - 599", 550, 600, WARNA_KATEGORI["550 - 599"]),
+    ("600 - 649", 600, 650, WARNA_KATEGORI["600 - 649"]),
+    ("650 - 699", 650, 700, WARNA_KATEGORI["650 - 699"]),
+    ("700 - 749", 700, 750, WARNA_KATEGORI["700 - 749"]),
+    ("750 - 799", 750, 800, WARNA_KATEGORI["750 - 799"]),
+    ("≥ 800", 800, 1000, WARNA_KATEGORI["≥ 800"]),
+]
+
 PALET_GARIS_HARMONIS = [
-    "#0284C7", "#059669", "#D97706", "#7C3AED",
-    "#DB2777", "#0D9488", "#EA580C", "#2563EB"
+    "#0F172A", "#0369A1", "#B45309", "#6D28D9",
+    "#BE185D", "#0F766E", "#C2410C", "#1D4ED8"
 ]
 
 KOLOM_IMPORT_STANDAR = [
@@ -532,11 +576,32 @@ def buat_chart_donut_subtes_tunggal_pdf(df_sumber: pd.DataFrame, col_db: str) ->
     buf.seek(0)
     return buf
 
+def _gambar_zona_matplotlib(ax, y_min: float, y_max: float):
+    for label_z, z_low, z_high, warna_hex in ZONA_SKOR_GRAFIK:
+        b0 = max(y_min, z_low)
+        b1 = min(y_max, z_high)
+        if b1 > b0:
+            ax.axhspan(b0, b1, facecolor=warna_hex, alpha=0.14, zorder=0)
+            if (b1 - b0) >= 25:
+                ax.text(
+                    0.995,
+                    (b0 + b1) / 2.0,
+                    label_z.replace("≥", ">="),
+                    transform=ax.get_yaxis_transform(),
+                    ha="right",
+                    va="center",
+                    fontsize=6.6,
+                    fontweight="bold",
+                    color=warna_hex,
+                    bbox=dict(boxstyle="round,pad=0.15", facecolor="white", edgecolor=warna_hex, alpha=0.78, lw=0.5),
+                    zorder=1
+                )
+
 def buat_chart_tren_utbk_pdf(filtered_df: pd.DataFrame, urutan_to: list, utbk_labels: dict, is_single_student: bool) -> io.BytesIO:
-    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8.4, 5.2), dpi=180)
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8.4, 5.4), dpi=180)
     fig.patch.set_facecolor("#F5FAFF")
-    ax1.set_facecolor("#EBF5FF")
-    ax2.set_facecolor("#EBF5FF")
+    ax1.set_facecolor("#FFFFFF")
+    ax2.set_facecolor("#FFFFFF")
 
     agg_total = (
         filtered_df.groupby("nama_to", as_index=False)
@@ -548,15 +613,25 @@ def buat_chart_tren_utbk_pdf(filtered_df: pd.DataFrame, urutan_to: list, utbk_la
     x_labels = agg_total["nama_to"].astype(str).tolist()
     y_mean = agg_total["mean_val"].tolist()
 
-    ax1.plot(x_labels, y_mean, marker="o", linewidth=2.4, color="#0284C7", label="Rata-rata Skor UTBK")
+    if len(y_mean) > 0:
+        y1_min = max(0, int((min(agg_total["min_val"]) - 30) // 50) * 50)
+        y1_max = min(1000, int(((max(agg_total["max_val"]) + 40 + 49) // 50)) * 50)
+        if y1_max - y1_min < 150:
+            y1_max = min(1000, y1_min + 150)
+        ax1.set_ylim(y1_min, y1_max)
+        ax1.set_yticks(range(y1_min, y1_max + 1, 50))
+        _gambar_zona_matplotlib(ax1, y1_min, y1_max)
+
+    ax1.plot(x_labels, y_mean, marker="o", linewidth=2.4, color="#0F172A", label="Rata-rata Skor UTBK", zorder=3)
     if not is_single_student and len(filtered_df["nama"].unique()) > 1:
         ax1.fill_between(
             x_labels,
             agg_total["min_val"].tolist(),
             agg_total["max_val"].tolist(),
-            color="#BAE6FD",
-            alpha=0.45,
-            label="Rentang Min - Maks Siswa"
+            color="#0284C7",
+            alpha=0.14,
+            label="Rentang Min - Maks Siswa",
+            zorder=2
         )
 
     for xi, yi in enumerate(y_mean):
@@ -568,36 +643,52 @@ def buat_chart_tren_utbk_pdf(filtered_df: pd.DataFrame, urutan_to: list, utbk_la
             ha="center",
             fontsize=8,
             fontweight="bold",
-            color="#0F172A"
+            color="#0F172A",
+            zorder=4
         )
 
-    ax1.set_title("Tren Rata-rata Skor UTBK Antar Seri TO", fontsize=10.5, fontweight="bold", color="#0F172A", pad=8)
+    ax1.set_title("Tren Rata-rata Skor UTBK Antar Seri TO (Warna Latar = Zona Skor)", fontsize=10.2, fontweight="bold", color="#0F172A", pad=8)
     ax1.set_ylabel("Skor UTBK", fontsize=8.5, color="#334155")
-    ax1.grid(axis="y", linestyle="--", alpha=0.65, color="#FFFFFF")
+    ax1.grid(axis="y", linestyle="--", alpha=0.55, color="#94A3B8", zorder=1)
     ax1.spines["top"].set_visible(False)
     ax1.spines["right"].set_visible(False)
     ax1.tick_params(labelsize=8)
-    if len(y_mean) > 0:
-        ax1.set_ylim(max(0, min(agg_total["min_val"]) - 40), max(agg_total["max_val"]) + 45)
     ax1.legend(loc="upper left", fontsize=8, frameon=True, facecolor="#FFFFFF", edgecolor="#CBD5E1")
 
+    sub_all_vals = []
+    sub_series = []
     for idx, (col_db, label_sub) in enumerate(utbk_labels.items()):
         agg_sub = filtered_df.groupby("nama_to", as_index=False)[col_db].mean()
         agg_sub["nama_to"] = pd.Categorical(agg_sub["nama_to"], categories=urutan_to, ordered=True)
         agg_sub = agg_sub.sort_values("nama_to")
+        vals = agg_sub[col_db].tolist()
+        sub_all_vals.extend(vals)
+        sub_series.append((idx, label_sub, agg_sub["nama_to"].astype(str).tolist(), vals))
+
+    if sub_all_vals:
+        y2_min = max(0, int((min(sub_all_vals) - 25) // 50) * 50)
+        y2_max = min(1000, int(((max(sub_all_vals) + 35 + 49) // 50)) * 50)
+        if y2_max - y2_min < 150:
+            y2_max = min(1000, y2_min + 150)
+        ax2.set_ylim(y2_min, y2_max)
+        ax2.set_yticks(range(y2_min, y2_max + 1, 50))
+        _gambar_zona_matplotlib(ax2, y2_min, y2_max)
+
+    for idx, label_sub, xs, ys in sub_series:
         ax2.plot(
-            agg_sub["nama_to"].astype(str).tolist(),
-            agg_sub[col_db].tolist(),
+            xs,
+            ys,
             marker="o",
             markersize=4.5,
-            linewidth=1.8,
+            linewidth=1.9,
             color=PALET_GARIS_HARMONIS[idx % len(PALET_GARIS_HARMONIS)],
-            label=label_sub
+            label=label_sub,
+            zorder=3
         )
 
-    ax2.set_title("Tren Rata-rata per Sub-tes UTBK", fontsize=10.5, fontweight="bold", color="#0F172A", pad=8)
+    ax2.set_title("Tren Rata-rata per Sub-tes UTBK (Warna Latar = Zona Skor)", fontsize=10.2, fontweight="bold", color="#0F172A", pad=8)
     ax2.set_ylabel("Skor Sub-tes", fontsize=8.5, color="#334155")
-    ax2.grid(axis="y", linestyle="--", alpha=0.65, color="#FFFFFF")
+    ax2.grid(axis="y", linestyle="--", alpha=0.55, color="#94A3B8", zorder=1)
     ax2.spines["top"].set_visible(False)
     ax2.spines["right"].set_visible(False)
     ax2.tick_params(labelsize=8)
@@ -995,7 +1086,7 @@ def generate_laporan_utbk_pdf(
 
     y_img_tren = pdf.get_y()
     pdf.image(img_tren_utbk, x=13, y=y_img_tren, w=182)
-    pdf.set_y(y_img_tren + 114)
+    pdf.set_y(y_img_tren + 118)
 
     if len(urutan_to) >= 2:
         to_awal, to_akhir = urutan_to[0], urutan_to[-1]
@@ -1006,12 +1097,12 @@ def generate_laporan_utbk_pdf(
         ket_tren = (
             f"Keterangan Tren UTBK: Dari pelaksanaan {to_awal} (rata-rata {skor_awal:.2f}) hingga {to_akhir} "
             f"(rata-rata {skor_akhir:.2f}), tercatat {arah} rata-rata skor UTBK sebesar {abs(delta):.2f} poin ({delta:+.2f}). "
-            f"Grafik panel bawah memperlihatkan pergerakan masing-masing dari 7 sub-tes UTBK antar seri pelaksanaan."
+            f"Warna latar pada grafik menandai kategori zona skor skala 50 (< 400 merah hingga >= 800 hijau)."
         )
     else:
         ket_tren = (
             f"Keterangan Tren UTBK: Saat ini data tersedia untuk 1 seri evaluasi ({urutan_to[0]}). "
-            f"Grafik perkembangan antar seri akan menampilkan garis perbandingan setelah seri TO berikutnya diinput."
+            f"Warna latar pada grafik menandai kategori zona skor skala 50 (< 400 merah hingga >= 800 hijau)."
         )
 
     pdf.set_fill_color(248, 250, 252)
@@ -1903,18 +1994,18 @@ def jalankan_sinkronisasi_link(force: bool = False) -> dict:
     }
 
 # ==========================================
-# HELPER VISUALISASI PLOTLY & TABEL (DENGAN LATAR WARNA TIPIS)
+# HELPER VISUALISASI PLOTLY & ZONA WARNA SKOR
 # ==========================================
 def terapkan_gaya_plotly(fig, height: int = 340, is_pie: bool = False):
     fig.update_layout(
         template="plotly_white",
         paper_bgcolor="#F5FAFF",
-        plot_bgcolor="#EBF5FF" if not is_pie else "#F5FAFF",
+        plot_bgcolor="#FFFFFF" if not is_pie else "#F5FAFF",
         font=dict(family="Inter, sans-serif", color="#1E293B", size=12),
         title_font=dict(size=15, color="#0F172A"),
         height=height,
         legend=dict(
-            bgcolor="rgba(255, 255, 255, 0.90)",
+            bgcolor="rgba(255, 255, 255, 0.92)",
             bordercolor="#CBE2F8",
             borderwidth=1,
             font=dict(size=11, color="#334155")
@@ -1928,25 +2019,94 @@ def terapkan_gaya_plotly(fig, height: int = 340, is_pie: bool = False):
     if is_pie:
         fig.update_traces(marker=dict(line=dict(color="#FFFFFF", width=2)))
     else:
-        fig.update_layout(margin=dict(t=46, b=28, l=22, r=22))
+        fig.update_layout(margin=dict(t=46, b=28, l=22, r=24))
         fig.update_xaxes(
             showgrid=True,
-            gridcolor="rgba(186, 230, 253, 0.45)",
-            linecolor="#BAE6FD",
+            gridcolor="rgba(148, 163, 184, 0.22)",
+            linecolor="#94A3B8",
             linewidth=1,
             mirror=True,
             tickfont=dict(color="#334155")
         )
         fig.update_yaxes(
             showgrid=True,
-            gridcolor="rgba(186, 230, 253, 0.70)",
-            zerolinecolor="#BAE6FD",
-            linecolor="#BAE6FD",
+            gridcolor="rgba(148, 163, 184, 0.30)",
+            zerolinecolor="#94A3B8",
+            linecolor="#94A3B8",
             linewidth=1,
             mirror=True,
             tickfont=dict(color="#334155")
         )
     return fig
+
+def terapkan_zona_skor_grafik(fig, y_values, mode_skala: str = "dinamis"):
+    """Mewarnai latar area grafik garis per rentang skor skala 50 (< 400 merah, 550-599 biru, dst.) seperti pie chart."""
+    vals = [float(v) for v in y_values if pd.notna(v)]
+
+    if mode_skala == "penuh":
+        y_min, y_max = 0, 900
+    else:
+        if not vals:
+            y_min, y_max = 0, 850
+        else:
+            raw_min = min(vals)
+            raw_max = max(vals)
+            y_min = max(0, int((raw_min - 30) // 50) * 50)
+            y_max = min(1000, int(((raw_max + 40 + 49) // 50)) * 50)
+            if y_max - y_min < 150:
+                pad = (150 - (y_max - y_min)) // 2
+                y_min = max(0, int((y_min - pad) // 50) * 50)
+                y_max = min(1000, y_min + 150)
+
+    for label_zona, z_low, z_high, warna_hex in ZONA_SKOR_GRAFIK:
+        band_y0 = max(y_min, z_low)
+        band_y1 = min(y_max, z_high)
+        if band_y1 > band_y0:
+            fig.add_hrect(
+                y0=band_y0,
+                y1=band_y1,
+                fillcolor=warna_hex,
+                opacity=0.14,
+                line_width=0,
+                layer="below"
+            )
+            if (band_y1 - band_y0) >= 25:
+                fig.add_annotation(
+                    x=0.996,
+                    y=(band_y0 + band_y1) / 2.0,
+                    xref="paper",
+                    yref="y",
+                    text=f"<b>{label_zona}</b>",
+                    showarrow=False,
+                    xanchor="right",
+                    yanchor="middle",
+                    font=dict(size=10, color=warna_hex),
+                    bgcolor="rgba(255, 255, 255, 0.78)",
+                    bordercolor=warna_hex,
+                    borderwidth=0.6,
+                    borderpad=2
+                )
+
+    fig.update_yaxes(range=[y_min, y_max], dtick=50)
+    return fig
+
+def render_legenda_zona_warna():
+    chips = []
+    for kat in reversed(URUTAN_KATEGORI):
+        warna = WARNA_KATEGORI[kat]
+        chips.append(
+            f"<span class='zone-chip'>"
+            f"<span class='zone-dot' style='background:{warna};'></span>"
+            f"{html.escape(kat)}"
+            f"</span>"
+        )
+    st.markdown(
+        f"<div class='zone-legend-bar'>"
+        f"<span style='font-size:0.76rem; font-weight:700; color:#0F172A; margin-right:4px;'>🎨 Zona Warna Skor:</span>"
+        f"{''.join(chips)}"
+        f"</div>",
+        unsafe_allow_html=True
+    )
 
 def kategorikan_skor(nilai: float) -> str:
     if nilai >= 800:
@@ -2781,6 +2941,22 @@ if menu == "📊 Dashboard & Grafik Nilai":
         with tab_utbk:
             st.write("")
             label_to_grafik = ", ".join(urutan_to)
+
+            pilihan_skala_y = st.radio(
+                "Tampilan Zona Warna Sumbu-Y:",
+                [
+                    "Rentang Dinamis (Fokus Area Skor Siswa)",
+                    "Skala Penuh (Tampilkan Semua Zona < 400 s.d. ≥ 800)"
+                ],
+                horizontal=True,
+                key="utbk_y_zone_mode"
+            )
+            mode_skala_y = "penuh" if pilihan_skala_y.startswith("Skala Penuh") else "dinamis"
+            render_legenda_zona_warna()
+
+            df_grafik_total = filtered_df.copy()
+            df_grafik_total["Zona Skor"] = df_grafik_total["total_utbk"].apply(kategorikan_skor)
+
             with st.container(border=True):
                 st.markdown(
                     f"""
@@ -2800,21 +2976,29 @@ if menu == "📊 Dashboard & Grafik Nilai":
                     unsafe_allow_html=True
                 )
                 fig_total = px.line(
-                    filtered_df,
+                    df_grafik_total,
                     x='nama_to',
                     y='total_utbk',
                     color='nama' if sel_siswa == "Semua Siswa" else None,
                     color_discrete_sequence=PALET_GARIS_HARMONIS,
                     text='total_utbk' if show_labels else None,
                     markers=True,
-                    hover_data=['tanggal', 'nama', 'nis'],
+                    hover_data=['tanggal', 'nama', 'nis', 'Zona Skor'],
                     category_orders={'nama_to': urutan_to}
                 )
                 if show_labels:
                     fig_total.update_traces(textposition="top center")
-                fig_total.update_traces(line=dict(width=2.6), marker=dict(size=8))
+                fig_total.update_traces(
+                    line=dict(width=2.8),
+                    marker=dict(size=8.5, line=dict(width=1.6, color="#FFFFFF"))
+                )
                 fig_total.update_layout(xaxis_title="Pelaksanaan TO", yaxis_title="Total Skor UTBK")
-                fig_total = terapkan_gaya_plotly(fig_total, height=430, is_pie=False)
+                fig_total = terapkan_gaya_plotly(fig_total, height=450, is_pie=False)
+                fig_total = terapkan_zona_skor_grafik(
+                    fig_total,
+                    df_grafik_total['total_utbk'].tolist(),
+                    mode_skala=mode_skala_y
+                )
                 st.plotly_chart(fig_total, use_container_width=True)
 
             st.write("")
@@ -2843,6 +3027,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
                     value_name='Skor'
                 )
                 df_utbk_melted['Subtest UTBK'] = df_utbk_melted['Subtest UTBK'].map(utbk_labels)
+                df_utbk_melted['Zona Skor'] = df_utbk_melted['Skor'].apply(kategorikan_skor)
 
                 fig_utbk_sub = px.line(
                     df_utbk_melted,
@@ -2853,14 +3038,22 @@ if menu == "📊 Dashboard & Grafik Nilai":
                     line_group='nama',
                     text='Skor' if show_labels else None,
                     markers=True,
-                    hover_data=['tanggal', 'nama'],
+                    hover_data=['tanggal', 'nama', 'Zona Skor'],
                     category_orders={'nama_to': urutan_to}
                 )
                 if show_labels:
                     fig_utbk_sub.update_traces(textposition="top center")
-                fig_utbk_sub.update_traces(line=dict(width=2.3), marker=dict(size=7))
+                fig_utbk_sub.update_traces(
+                    line=dict(width=2.5),
+                    marker=dict(size=7.5, line=dict(width=1.4, color="#FFFFFF"))
+                )
                 fig_utbk_sub.update_layout(xaxis_title="Pelaksanaan TO", yaxis_title="Skor Sub-tes", hovermode="x unified")
-                fig_utbk_sub = terapkan_gaya_plotly(fig_utbk_sub, height=440, is_pie=False)
+                fig_utbk_sub = terapkan_gaya_plotly(fig_utbk_sub, height=460, is_pie=False)
+                fig_utbk_sub = terapkan_zona_skor_grafik(
+                    fig_utbk_sub,
+                    df_utbk_melted['Skor'].tolist(),
+                    mode_skala=mode_skala_y
+                )
                 st.plotly_chart(fig_utbk_sub, use_container_width=True)
 
         with tab_data:
