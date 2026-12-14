@@ -11,6 +11,7 @@ import hashlib
 import html
 import io
 import re
+import secrets
 import time
 import urllib.request
 from datetime import date, datetime
@@ -444,7 +445,7 @@ def buat_chart_donut_utbk_pdf(df_sumber: pd.DataFrame, label_to: str) -> io.Byte
     mean_val = df_sumber["total_utbk"].mean()
 
     fig, ax = plt.subplots(figsize=(7.6, 3.35), dpi=180)
-    fig.patch.set_facecolor("#FFFFFF")
+    fig.patch.set_facecolor("#F5FAFF")
 
     wedges, _ = ax.pie(
         sizes,
@@ -467,7 +468,7 @@ def buat_chart_donut_utbk_pdf(df_sumber: pd.DataFrame, label_to: str) -> io.Byte
         loc="center left",
         bbox_to_anchor=(1.02, 0.5),
         frameon=True,
-        facecolor="#F8FAFC",
+        facecolor="#FFFFFF",
         edgecolor="#CBD5E1",
         fontsize=8.2,
         title_fontsize=8.8
@@ -496,7 +497,7 @@ def buat_chart_donut_subtes_tunggal_pdf(df_sumber: pd.DataFrame, col_db: str) ->
     mean_sub = df_sumber[col_db].mean()
 
     fig, ax = plt.subplots(figsize=(4.4, 2.2), dpi=190)
-    fig.patch.set_facecolor("#FFFFFF")
+    fig.patch.set_facecolor("#F5FAFF")
 
     wedges, _ = ax.pie(
         sizes,
@@ -518,7 +519,7 @@ def buat_chart_donut_subtes_tunggal_pdf(df_sumber: pd.DataFrame, col_db: str) ->
         loc="center left",
         bbox_to_anchor=(0.96, 0.5),
         frameon=True,
-        facecolor="#F8FAFC",
+        facecolor="#FFFFFF",
         edgecolor="#E2E8F0",
         fontsize=6.8
     )
@@ -533,7 +534,9 @@ def buat_chart_donut_subtes_tunggal_pdf(df_sumber: pd.DataFrame, col_db: str) ->
 
 def buat_chart_tren_utbk_pdf(filtered_df: pd.DataFrame, urutan_to: list, utbk_labels: dict, is_single_student: bool) -> io.BytesIO:
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8.4, 5.2), dpi=180)
-    fig.patch.set_facecolor("#FFFFFF")
+    fig.patch.set_facecolor("#F5FAFF")
+    ax1.set_facecolor("#EBF5FF")
+    ax2.set_facecolor("#EBF5FF")
 
     agg_total = (
         filtered_df.groupby("nama_to", as_index=False)
@@ -552,7 +555,7 @@ def buat_chart_tren_utbk_pdf(filtered_df: pd.DataFrame, urutan_to: list, utbk_la
             agg_total["min_val"].tolist(),
             agg_total["max_val"].tolist(),
             color="#BAE6FD",
-            alpha=0.35,
+            alpha=0.45,
             label="Rentang Min - Maks Siswa"
         )
 
@@ -570,13 +573,13 @@ def buat_chart_tren_utbk_pdf(filtered_df: pd.DataFrame, urutan_to: list, utbk_la
 
     ax1.set_title("Tren Rata-rata Skor UTBK Antar Seri TO", fontsize=10.5, fontweight="bold", color="#0F172A", pad=8)
     ax1.set_ylabel("Skor UTBK", fontsize=8.5, color="#334155")
-    ax1.grid(axis="y", linestyle="--", alpha=0.45, color="#CBD5E1")
+    ax1.grid(axis="y", linestyle="--", alpha=0.65, color="#FFFFFF")
     ax1.spines["top"].set_visible(False)
     ax1.spines["right"].set_visible(False)
     ax1.tick_params(labelsize=8)
     if len(y_mean) > 0:
         ax1.set_ylim(max(0, min(agg_total["min_val"]) - 40), max(agg_total["max_val"]) + 45)
-    ax1.legend(loc="upper left", fontsize=8, frameon=True, facecolor="#F8FAFC", edgecolor="#CBD5E1")
+    ax1.legend(loc="upper left", fontsize=8, frameon=True, facecolor="#FFFFFF", edgecolor="#CBD5E1")
 
     for idx, (col_db, label_sub) in enumerate(utbk_labels.items()):
         agg_sub = filtered_df.groupby("nama_to", as_index=False)[col_db].mean()
@@ -594,7 +597,7 @@ def buat_chart_tren_utbk_pdf(filtered_df: pd.DataFrame, urutan_to: list, utbk_la
 
     ax2.set_title("Tren Rata-rata per Sub-tes UTBK", fontsize=10.5, fontweight="bold", color="#0F172A", pad=8)
     ax2.set_ylabel("Skor Sub-tes", fontsize=8.5, color="#334155")
-    ax2.grid(axis="y", linestyle="--", alpha=0.45, color="#CBD5E1")
+    ax2.grid(axis="y", linestyle="--", alpha=0.65, color="#FFFFFF")
     ax2.spines["top"].set_visible(False)
     ax2.spines["right"].set_visible(False)
     ax2.tick_params(labelsize=8)
@@ -604,7 +607,7 @@ def buat_chart_tren_utbk_pdf(filtered_df: pd.DataFrame, urutan_to: list, utbk_la
         ncol=4,
         fontsize=7.5,
         frameon=True,
-        facecolor="#F8FAFC",
+        facecolor="#FFFFFF",
         edgecolor="#CBD5E1"
     )
 
@@ -724,7 +727,7 @@ def generate_laporan_utbk_pdf(
     utbk_labels: dict
 ) -> bytes:
     df_capai = filtered_df.copy()
-    if sel_to_fokus != "Semua TO":
+    if sel_to_fokus not in ("Semua TO", "Semua TO Terpilih"):
         df_capai = df_capai[df_capai["nama_to"] == sel_to_fokus]
     if df_capai.empty:
         df_capai = filtered_df.copy()
@@ -1900,19 +1903,19 @@ def jalankan_sinkronisasi_link(force: bool = False) -> dict:
     }
 
 # ==========================================
-# HELPER VISUALISASI PLOTLY & TABEL
+# HELPER VISUALISASI PLOTLY & TABEL (DENGAN LATAR WARNA TIPIS)
 # ==========================================
 def terapkan_gaya_plotly(fig, height: int = 340, is_pie: bool = False):
     fig.update_layout(
         template="plotly_white",
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="#F5FAFF",
+        plot_bgcolor="#EBF5FF" if not is_pie else "#F5FAFF",
         font=dict(family="Inter, sans-serif", color="#1E293B", size=12),
         title_font=dict(size=15, color="#0F172A"),
         height=height,
         legend=dict(
-            bgcolor="rgba(246, 250, 255, 0.9)",
-            bordercolor="#D6E7FA",
+            bgcolor="rgba(255, 255, 255, 0.90)",
+            bordercolor="#CBE2F8",
             borderwidth=1,
             font=dict(size=11, color="#334155")
         ),
@@ -1925,15 +1928,23 @@ def terapkan_gaya_plotly(fig, height: int = 340, is_pie: bool = False):
     if is_pie:
         fig.update_traces(marker=dict(line=dict(color="#FFFFFF", width=2)))
     else:
+        fig.update_layout(margin=dict(t=46, b=28, l=22, r=22))
         fig.update_xaxes(
-            showgrid=False,
-            linecolor="#CBD5E1",
-            tickfont=dict(color="#475569")
+            showgrid=True,
+            gridcolor="rgba(186, 230, 253, 0.45)",
+            linecolor="#BAE6FD",
+            linewidth=1,
+            mirror=True,
+            tickfont=dict(color="#334155")
         )
         fig.update_yaxes(
-            gridcolor="#E2EDF9",
-            zerolinecolor="#CBD5E1",
-            tickfont=dict(color="#475569")
+            showgrid=True,
+            gridcolor="rgba(186, 230, 253, 0.70)",
+            zerolinecolor="#BAE6FD",
+            linecolor="#BAE6FD",
+            linewidth=1,
+            mirror=True,
+            tickfont=dict(color="#334155")
         )
     return fig
 
@@ -2065,12 +2076,12 @@ def render_tabel_tanpa_garis(
     )
     st.markdown(table_html, unsafe_allow_html=True)
 
-# --- HELPER KEAMANAN & DATABASE (KOSONG / POLOSAN SECARA DEFAULT) ---
+# --- HELPER KEAMANAN, SESI PERSISTEN & DATABASE ---
 def hash_password(password: str) -> str:
     return hashlib.sha256(password.encode('utf-8')).hexdigest()
 
 def get_connection():
-    return sqlite3.connect("database_to.db", check_same_thread=False)
+    return sqlite3.connect("database_to.db", timeout=15, check_same_thread=False)
 
 def init_db():
     """Menginisialisasi tabel database dalam kondisi polosan (0 data nilai TO) siap diisi sendiri."""
@@ -2082,6 +2093,15 @@ def init_db():
                 email TEXT PRIMARY KEY,
                 password TEXT NOT NULL,
                 role TEXT CHECK(role IN ('admin', 'pelihat')) NOT NULL
+            )
+        """)
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS user_sessions (
+                token TEXT PRIMARY KEY,
+                email TEXT NOT NULL,
+                role TEXT NOT NULL,
+                created_at TEXT NOT NULL
             )
         """)
 
@@ -2116,16 +2136,61 @@ def init_db():
 
         conn.commit()
 
+def create_session_token(email: str, role: str) -> str:
+    token = secrets.token_urlsafe(24)
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO user_sessions (token, email, role, created_at) VALUES (?, ?, ?, ?)",
+            (token, email, role, datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+        )
+        conn.commit()
+    return token
+
+def get_session_by_token(token: str) -> tuple[str, str] | None:
+    if not token:
+        return None
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT email, role FROM user_sessions WHERE token=?", (token,))
+        row = cursor.fetchone()
+    return (row[0], row[1]) if row else None
+
+def delete_session_token(token: str):
+    if not token:
+        return
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM user_sessions WHERE token=?", (token,))
+        conn.commit()
+
 init_db()
 
 # --- JALANKAN AUTO-SYNC OTOMATIS JIKA TAUTAN GOOGLE SHEETS / DRIVE TERHUBUNG ---
 sync_result = jalankan_sinkronisasi_link(force=False)
 
-# --- MANAJEMEN SESI (DEFAULT: MODE PELIHAT TANPA LOGIN) ---
+# --- MANAJEMEN SESI (PEMULIHAN OTOMATIS SAAT RELOAD HALAMAN) ---
 if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
     st.session_state.role = "pelihat"
     st.session_state.email = "Pelihat (Publik)"
+    st.session_state.session_token = ""
+
+    raw_q_token = st.query_params.get("session", "")
+    if isinstance(raw_q_token, list):
+        raw_q_token = raw_q_token[0] if raw_q_token else ""
+    if raw_q_token:
+        restored = get_session_by_token(raw_q_token)
+        if restored:
+            st.session_state.logged_in = True
+            st.session_state.email = restored[0]
+            st.session_state.role = restored[1]
+            st.session_state.session_token = raw_q_token
+        else:
+            try:
+                del st.query_params["session"]
+            except Exception:
+                pass
 
 def login(email_input, password_input):
     email_clean = email_input.strip().lower()
@@ -2137,27 +2202,50 @@ def login(email_input, password_input):
         user = cursor.fetchone()
 
     if user and (user[1] == hashed_input or user[1] == password_input):
+        token = create_session_token(email_clean, user[0])
         st.session_state.logged_in = True
         st.session_state.role = user[0]
         st.session_state.email = email_clean
+        st.session_state.session_token = token
+        st.query_params["session"] = token
         st.rerun()
     else:
         st.sidebar.error("❌ Email atau password salah!")
 
 def logout():
+    tok = st.session_state.get("session_token", "")
+    if tok:
+        delete_session_token(tok)
+    try:
+        if "session" in st.query_params:
+            del st.query_params["session"]
+    except Exception:
+        pass
     st.session_state.logged_in = False
     st.session_state.role = "pelihat"
     st.session_state.email = "Pelihat (Publik)"
+    st.session_state.session_token = ""
     st.rerun()
 
-# --- SIDEBAR: STATUS AKSES & LOGIN ADMIN OPSIONAL ---
+# --- SIDEBAR: STATUS AKSES, RELOAD INTERNAL & LOGIN ADMIN OPSIONAL ---
 st.sidebar.markdown("## 🎓 Portal Evaluasi UTBK")
 if st.session_state.logged_in:
     st.sidebar.success(f"👤 **{st.session_state.email}** (`{st.session_state.role.upper()}`)")
-    if st.sidebar.button("Logout 🚪", use_container_width=True):
-        logout()
+    sb_c1, sb_c2 = st.sidebar.columns(2)
+    with sb_c1:
+        if st.button("🔄 Reload", use_container_width=True, help="Muat ulang internal tanpa logout"):
+            st.session_state["last_sync_check_ts"] = 0.0
+            st.toast("Halaman dimuat ulang secara internal!", icon="🔄")
+            st.rerun()
+    with sb_c2:
+        if st.button("Logout 🚪", use_container_width=True):
+            logout()
 else:
     st.sidebar.info("👁️ Mode: **Pelihat (Publik)**")
+    if st.sidebar.button("🔄 Reload Internal", use_container_width=True, help="Muat ulang data terbaru"):
+        st.session_state["last_sync_check_ts"] = 0.0
+        st.toast("Data berhasil dimuat ulang!", icon="🔄")
+        st.rerun()
     with st.sidebar.expander("🔐 Login Admin"):
         with st.form("sidebar_login_form"):
             email_input = st.text_input("Email / ID Admin", placeholder="fawwaz.i.azzaka")
@@ -2190,7 +2278,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
     st.markdown("""
         <div class="dashboard-header">
             <h1 class="dashboard-title">📈 Dashboard Rekap & Analisis Nilai Try Out UTBK</h1>
-            <p class="dashboard-subtitle">Visualisasi distribusi capaian skor skala 50, tren perkembangan 7 sub-tes UTBK, serta unduh laporan PDF.</p>
+            <p class="dashboard-subtitle">Visualisasi distribusi capaian skor skala 50, tren perkembangan 7 sub-tes UTBK, filter Reguler/Premium & multi-seri TO, serta unduh laporan PDF.</p>
         </div>
     """, unsafe_allow_html=True)
 
@@ -2250,18 +2338,52 @@ if menu == "📊 Dashboard & Grafik Nilai":
         """, unsafe_allow_html=True)
     else:
         with st.container(border=True):
-            f_col1, f_col2, f_col3 = st.columns(3)
-            with f_col1:
+            f_row1_c1, f_row1_c2, f_row1_c3 = st.columns(3)
+            with f_row1_c1:
+                sel_jenis_to = st.selectbox(
+                    "Filter Jenis TO (Reguler / Premium)",
+                    ["Semua Jenis TO", "Reguler Saja", "Premium Saja"],
+                    key="filter_jenis_to_reg_prem"
+                )
+            with f_row1_c2:
                 kategori_opt = ["Semua"] + sorted(df['kategori'].unique().tolist())
                 sel_kategori = st.selectbox("Filter Kategori TO", kategori_opt)
-            with f_col2:
+            with f_row1_c3:
                 siswa_opt = ["Semua Siswa"] + sorted(df['nama'].unique().tolist())
                 sel_siswa = st.selectbox("Filter Nama Siswa", siswa_opt)
-            with f_col3:
+
+            df_pre_to = df.copy()
+            if sel_jenis_to == "Reguler Saja":
+                df_pre_to = df_pre_to[
+                    df_pre_to['nama_to'].str.lower().str.contains("reguler", na=False)
+                    | df_pre_to['kategori'].str.lower().str.contains("reguler", na=False)
+                ]
+            elif sel_jenis_to == "Premium Saja":
+                df_pre_to = df_pre_to[
+                    df_pre_to['nama_to'].str.lower().str.contains("premium", na=False)
+                    | df_pre_to['kategori'].str.lower().str.contains("premium", na=False)
+                ]
+
+            opsi_seri_to_tersedia = (
+                df_pre_to.sort_values(['tanggal', 'id'])['nama_to'].drop_duplicates().tolist()
+            )
+
+            f_row2_c1, f_row2_c2 = st.columns([1, 2])
+            with f_row2_c1:
                 nis_opt = ["Semua NIS"] + sorted(df['nis'].unique().tolist())
                 sel_nis = st.selectbox("Filter NIS", nis_opt)
+            with f_row2_c2:
+                sel_multi_to = st.multiselect(
+                    "Filter Pilih 2 atau Beberapa Seri TO (Contoh: TO 1, TO 3, TO 4)",
+                    options=opsi_seri_to_tersedia,
+                    default=[],
+                    placeholder="Semua Seri TO terpilih — klik di sini untuk memilih beberapa TO tertentu...",
+                    key="filter_multi_seri_to"
+                )
 
-        filtered_df = df.copy()
+        filtered_df = df_pre_to.copy()
+        if sel_multi_to:
+            filtered_df = filtered_df[filtered_df['nama_to'].isin(sel_multi_to)]
         if sel_kategori != "Semua":
             filtered_df = filtered_df[filtered_df['kategori'] == sel_kategori]
         if sel_siswa != "Semua Siswa":
@@ -2270,7 +2392,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
             filtered_df = filtered_df[filtered_df['nis'] == sel_nis]
 
         if filtered_df.empty:
-            st.info("Tidak ada data yang cocok dengan filter yang dipilih.")
+            st.info("Tidak ada data yang cocok dengan kombinasi filter yang dipilih.")
             st.stop()
 
         urutan_to = filtered_df.sort_values(['tanggal', 'id'])['nama_to'].drop_duplicates().tolist()
@@ -2295,17 +2417,21 @@ if menu == "📊 Dashboard & Grafik Nilai":
             with pdf_c2:
                 sel_to_pdf = st.selectbox(
                     "Cakupan Seri TO pada PDF",
-                    ["Semua TO"] + urutan_to,
+                    ["Semua TO Terpilih"] + urutan_to,
                     key="pdf_to_scope"
                 )
             with pdf_c3:
                 st.write("")
-                current_pdf_key = f"{sel_kategori}|{sel_siswa}|{sel_nis}|{sel_to_pdf}|{len(filtered_df)}"
+                skor_checksum = round(float(filtered_df['total_utbk'].sum()), 2)
+                current_pdf_key = (
+                    f"{sel_jenis_to}|{','.join(sel_multi_to)}|{sel_kategori}|"
+                    f"{sel_siswa}|{sel_nis}|{sel_to_pdf}|{len(filtered_df)}|{skor_checksum}"
+                )
                 if st.button("🖨️ Susun Laporan PDF UTBK", use_container_width=True):
                     with st.spinner("Menyusun diagram UTBK, rincian 7 sub-tes, dan tabel..."):
                         pdf_bytes = generate_laporan_utbk_pdf(
                             filtered_df=filtered_df,
-                            sel_kategori=sel_kategori,
+                            sel_kategori=f"{sel_kategori} ({sel_jenis_to})",
                             sel_siswa=sel_siswa,
                             sel_nis=sel_nis,
                             sel_to_fokus=sel_to_pdf,
@@ -2345,7 +2471,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
 
             pc1, pc2 = st.columns(2)
             with pc1:
-                sel_to_pie = st.selectbox("Filter Seri TO", ["Semua TO"] + urutan_to, key="pie_to_filter")
+                sel_to_pie = st.selectbox("Fokus Seri TO pada Diagram", ["Semua TO Terpilih"] + urutan_to, key="pie_to_filter")
             with pc2:
                 mode_tampilan_pie = st.selectbox(
                     "Pilih Sub-tes / Mode Tampilan",
@@ -2354,8 +2480,12 @@ if menu == "📊 Dashboard & Grafik Nilai":
                 )
 
             df_capai = filtered_df.copy()
-            if sel_to_pie != "Semua TO":
+            if sel_to_pie != "Semua TO Terpilih":
                 df_capai = df_capai[df_capai['nama_to'] == sel_to_pie]
+
+            label_seri_aktif = (
+                ", ".join(urutan_to) if sel_to_pie == "Semua TO Terpilih" else sel_to_pie
+            )
 
             if df_capai.empty:
                 st.info("Tidak ada data pada seri TO yang dipilih.")
@@ -2373,7 +2503,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
                             ">
                                 <span style="font-size: 1.15rem; font-weight: 700; color: #0F172A;">🌟 Sorotan Utama: Distribusi Rata-rata Skor UTBK</span><br>
                                 <span style="font-size: 0.86rem; color: #475569;">
-                                    Seri Aktif: <b style="color:#0F172A;">{sel_to_pie}</b> &bull; Sampel: <b style="color:#0F172A;">{len(df_capai)} record</b> &bull; Interval Skala 50
+                                    Seri Aktif: <b style="color:#0F172A;">{html.escape(label_seri_aktif)}</b> &bull; Sampel: <b style="color:#0F172A;">{len(df_capai)} record</b> &bull; Interval Skala 50
                                 </span>
                             </div>
                             """,
@@ -2466,7 +2596,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
                             )
 
                     st.divider()
-                    st.markdown(f"#### 🧩 Rincian Diagram 7 Sub-tes UTBK (Skala 50) — `{sel_to_pie}`")
+                    st.markdown(f"#### 🧩 Rincian Diagram 7 Sub-tes UTBK (Skala 50) — `{label_seri_aktif}`")
 
                     subtest_items = list(utbk_labels.items())
                     for i in range(0, len(subtest_items), 3):
@@ -2595,7 +2725,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
                                 color_discrete_map=WARNA_KATEGORI,
                                 category_orders={'Kategori Skor': URUTAN_KATEGORI},
                                 custom_data=['Daftar Siswa'],
-                                title=f"Distribusi Skala 50: {mode_tampilan_pie} ({sel_to_pie})"
+                                title=f"Distribusi Skala 50: {mode_tampilan_pie} ({label_seri_aktif})"
                             )
                             fig_pie_single.update_traces(
                                 textposition='inside',
@@ -2650,8 +2780,25 @@ if menu == "📊 Dashboard & Grafik Nilai":
 
         with tab_utbk:
             st.write("")
+            label_to_grafik = ", ".join(urutan_to)
             with st.container(border=True):
-                st.subheader("📈 Tren Rata-Rata / Total Skor UTBK")
+                st.markdown(
+                    f"""
+                    <div style="
+                        background: linear-gradient(90deg, #E0F2FE 0%, #ECFDF5 60%, #F8FAFC 100%);
+                        border-left: 4px solid #0284C7;
+                        padding: 10px 16px;
+                        border-radius: 10px;
+                        margin-bottom: 12px;
+                    ">
+                        <span style="font-size: 1.08rem; font-weight: 700; color: #0F172A;">📈 Tren Rata-Rata / Total Skor UTBK</span><br>
+                        <span style="font-size: 0.84rem; color: #475569;">
+                            Seri TO Ditampilkan: <b style="color:#0F172A;">{html.escape(label_to_grafik)}</b> &bull; Jenis: <b style="color:#0F172A;">{html.escape(sel_jenis_to)}</b>
+                        </span>
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
                 fig_total = px.line(
                     filtered_df,
                     x='nama_to',
@@ -2665,13 +2812,30 @@ if menu == "📊 Dashboard & Grafik Nilai":
                 )
                 if show_labels:
                     fig_total.update_traces(textposition="top center")
+                fig_total.update_traces(line=dict(width=2.6), marker=dict(size=8))
                 fig_total.update_layout(xaxis_title="Pelaksanaan TO", yaxis_title="Total Skor UTBK")
-                fig_total = terapkan_gaya_plotly(fig_total, height=420, is_pie=False)
+                fig_total = terapkan_gaya_plotly(fig_total, height=430, is_pie=False)
                 st.plotly_chart(fig_total, use_container_width=True)
 
             st.write("")
             with st.container(border=True):
-                st.subheader("🧩 Breakdown Perkembangan per Sub-tes UTBK")
+                st.markdown(
+                    f"""
+                    <div style="
+                        background: linear-gradient(90deg, #E0F2FE 0%, #EFF6FF 60%, #F8FAFC 100%);
+                        border-left: 4px solid #0D9488;
+                        padding: 10px 16px;
+                        border-radius: 10px;
+                        margin-bottom: 12px;
+                    ">
+                        <span style="font-size: 1.08rem; font-weight: 700; color: #0F172A;">🧩 Breakdown Perkembangan per Sub-tes UTBK</span><br>
+                        <span style="font-size: 0.84rem; color: #475569;">
+                            Perbandingan 7 sub-tes UTBK pada seri: <b style="color:#0F172A;">{html.escape(label_to_grafik)}</b>
+                        </span>
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
                 df_utbk_melted = filtered_df.melt(
                     id_vars=['tanggal', 'nama_to', 'nama', 'nis'],
                     value_vars=SUB_UTBK_COLS,
@@ -2694,8 +2858,9 @@ if menu == "📊 Dashboard & Grafik Nilai":
                 )
                 if show_labels:
                     fig_utbk_sub.update_traces(textposition="top center")
+                fig_utbk_sub.update_traces(line=dict(width=2.3), marker=dict(size=7))
                 fig_utbk_sub.update_layout(xaxis_title="Pelaksanaan TO", yaxis_title="Skor Sub-tes", hovermode="x unified")
-                fig_utbk_sub = terapkan_gaya_plotly(fig_utbk_sub, height=430, is_pie=False)
+                fig_utbk_sub = terapkan_gaya_plotly(fig_utbk_sub, height=440, is_pie=False)
                 st.plotly_chart(fig_utbk_sub, use_container_width=True)
 
         with tab_data:
@@ -2756,7 +2921,7 @@ elif menu == "➕ Tambah Data TO (Admin)":
             with sc_opt1:
                 enable_auto = st.checkbox(
                     "Aktifkan Sinkronisasi Otomatis saat Dashboard dibuka / di-refresh",
-                    value=cur_enabled or True
+                    value=cur_enabled if cur_url else True
                 )
             with sc_opt2:
                 cooldown_choice = st.selectbox(
@@ -2898,7 +3063,7 @@ elif menu == "➕ Tambah Data TO (Admin)":
                 with c3:
                     kategori = st.selectbox("Kategori TO", ["Internal", "Eksternal"])
                 with c4:
-                    nama_to = st.text_input("Nama/Seri TO", placeholder="Contoh: TO 1")
+                    nama_to = st.text_input("Nama/Seri TO", placeholder="Contoh: TO 1 atau TO 3 (REGULER)")
 
                 tanggal = st.date_input("Tanggal Pelaksanaan", value=date.today())
 
@@ -3580,6 +3745,7 @@ elif menu == "👥 Kelola Akun User (Admin)":
                     with get_connection() as conn:
                         cursor = conn.cursor()
                         cursor.execute("DELETE FROM users WHERE email=?", (user_to_delete,))
+                        cursor.execute("DELETE FROM user_sessions WHERE email=?", (user_to_delete,))
                         conn.commit()
                     st.success(f"Akun `{user_to_delete}` berhasil dihapus!")
                     st.rerun()
