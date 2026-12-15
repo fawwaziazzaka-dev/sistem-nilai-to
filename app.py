@@ -468,6 +468,7 @@ def inject_custom_css() -> None:
         unsafe_allow_html=True,
     )
 
+
 # ==============================================================================
 # 3. DATABASE, KEAMANAN & MANAJEMEN SESI PERSISTEN
 # ==============================================================================
@@ -658,10 +659,31 @@ def logout_user() -> None:
 
 
 # ==============================================================================
-# 4. HELPER KATEGORISASI, NORMALISASI & PARSER SPREADSHEET
+# 4. HELPER KATEGORISASI, PENGURUTAN & PARSER SPREADSHEET
 # ==============================================================================
 def normalisasi_kunci(val: object) -> str:
     return re.sub(r"\s+", " ", str(val or "").strip()).lower()
+
+
+def _natural_key(text: str) -> list[object]:
+    return [
+        int(part) if part.isdigit() else part.lower()
+        for part in re.split(r"(\d+)", str(text))
+    ]
+
+
+def urutkan_seri_to(df: pd.DataFrame) -> list[str]:
+    if df.empty:
+        return []
+    summary = df.groupby("nama_to", as_index=False).agg(
+        min_tgl=("tanggal", "min"),
+        min_id=("id", "min"),
+    )
+    summary["_nat"] = summary["nama_to"].apply(_natural_key)
+    summary = summary.sort_values(
+        by=["min_tgl", "_nat", "min_id"], ascending=[True, True, True]
+    )
+    return summary["nama_to"].tolist()
 
 
 def kategorikan_skor(nilai: float) -> str:
@@ -1507,6 +1529,7 @@ def terapkan_gaya_plotly(fig: go.Figure, height: int = 340, is_pie: bool = False
         title_font=dict(size=15, color="#0F172A"),
         height=height,
         legend=dict(
+            traceorder="normal",
             bgcolor="rgba(255, 255, 255, 0.92)",
             bordercolor="#CBE2F8",
             borderwidth=1,
@@ -1655,7 +1678,7 @@ def buat_tabel_rekap_subtes(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFram
     )
     rekap_df.insert(0, "No.", [str(i) for i in range(1, len(rekap_df) + 1)])
     rekap_df.columns = ["No.", "Nama Siswa", "Seri TO", "Skor"]
-    rekap_df["Skor"] = rekap_df["Skor"].apply(lambda x: f"{round(x, 2):g}")
+    rekap_df['Skor'] = rekap_df['Skor'].apply(lambda x: f"{round(x, 2):g}")
     return rekap_df
 
 
@@ -2301,7 +2324,7 @@ def generate_laporan_utbk_pdf(
     if df_capai.empty:
         df_capai = filtered_df.copy()
 
-    urutan_to = filtered_df.sort_values(["tanggal", "id"])["nama_to"].drop_duplicates().tolist()
+    urutan_to = urutkan_seri_to(filtered_df)
     is_single_student = sel_siswa != "Semua Siswa"
 
     mean_utbk = df_capai["total_utbk"].mean()
@@ -2940,7 +2963,7 @@ def ringkas_data_untuk_gemini(
     sel_kategori: str,
     target_skor: float,
 ) -> str:
-    urutan_to = filtered_df.sort_values(["tanggal", "id"])["nama_to"].drop_duplicates().tolist()
+    urutan_to = urutkan_seri_to(filtered_df)
     mean_total = float(filtered_df["total_utbk"].mean())
     max_total = float(filtered_df["total_utbk"].max())
     min_total = float(filtered_df["total_utbk"].min())
@@ -3242,7 +3265,7 @@ def render_dashboard_page() -> None:
         ]
     )
 
-    urutan_to_aktif = filtered_df.sort_values(["tanggal", "id"])["nama_to"].drop_duplicates().tolist()
+    urutan_to_aktif = urutkan_seri_to(filtered_df)
     eval_to_utama: str | None = urutan_to_aktif[-1] if urutan_to_aktif else None
     eval_to_pembanding: str | None = None
     sisa_to_target: int = 3
@@ -3276,10 +3299,13 @@ def render_dashboard_page() -> None:
                     hole=0.52,
                     color="Kategori Skor",
                     color_discrete_map=WARNA_KATEGORI,
+                    category_orders={"Kategori Skor": URUTAN_KATEGORI},
                     custom_data=["Daftar Siswa"],
                     title=f"Distribusi Rata-rata Skor UTBK ({sel_to_fokus})",
                 )
                 fig_donut.update_traces(
+                    sort=False,
+                    direction="clockwise",
                     textposition="inside",
                     textinfo="percent+value",
                     hovertemplate="<b>Rentang %{label}</b><br>Jumlah: %{value} (%{percent})<br><b>Daftar:</b>%{customdata[0]}<extra></extra>",
@@ -3352,9 +3378,12 @@ def render_dashboard_page() -> None:
                             hole=0.50,
                             color="Kategori Skor",
                             color_discrete_map=WARNA_KATEGORI,
+                            category_orders={"Kategori Skor": URUTAN_KATEGORI},
                             custom_data=["Daftar Siswa"],
                         )
                         fig_sub.update_traces(
+                            sort=False,
+                            direction="clockwise",
                             textposition="inside",
                             textinfo="percent+value",
                             hovertemplate="<b>%{label}</b><br>Jumlah: %{value} (%{percent})<br><b>Daftar:</b>%{customdata[0]}<extra></extra>",
