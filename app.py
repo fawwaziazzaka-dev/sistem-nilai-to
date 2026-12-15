@@ -3144,7 +3144,6 @@ if menu == "📊 Dashboard & Grafik Nilai":
 
                 with ev_c2:
                     if opsi_pembanding:
-                        # Default ke TO tepat sebelum sel_to_eval jika ada
                         default_idx_cmp = 1 if (len(to_sebelumnya_list) >= 1 and len(opsi_pembanding) > 1) else 0
                         sel_to_pembanding = st.selectbox(
                             "2. Seri TO Pembanding (Sebelumnya)",
@@ -3205,7 +3204,6 @@ if menu == "📊 Dashboard & Grafik Nilai":
                 delta_utama = 0.0
                 pct_utama = 0.0
 
-            # Hitung laju pertumbuhan historis rata-rata per seri TO sampai sel_to_eval
             urutan_sampai_eval = urutan_to[:idx_eval_pos + 1]
             seri_means_hist = [
                 float(filtered_df[filtered_df["nama_to"] == t]["total_utbk"].mean())
@@ -3216,7 +3214,6 @@ if menu == "📊 Dashboard & Grafik Nilai":
             else:
                 avg_growth_per_to = 0.0
 
-            # Analisis per sub-tes (Evaluasi vs Pembanding vs Target)
             komparasi_rows = []
             sub_deltas = []
             for col_db, label_sub in utbk_labels.items():
@@ -3251,7 +3248,6 @@ if menu == "📊 Dashboard & Grafik Nilai":
                     "Status": st_eval
                 })
 
-            # Tambahkan baris total rata-rata UTBK di bagian atas tabel
             gap_utama = target_utbk_val - skor_eval_mean
             req_per_to_utama = max(0.0, gap_utama) / float(sisa_to_target)
             row_total_eval = {
@@ -3652,7 +3648,8 @@ if menu == "📊 Dashboard & Grafik Nilai":
                         file_name=f"analisis_gemini_{re.sub(r'[^a-zA-Z0-9]+', '_', sel_siswa.lower())}_{date.today()}.md",
                         mime="text/markdown"
                     )
-with tab_utbk:
+
+        with tab_utbk:
             st.write("")
             label_to_grafik = ", ".join(urutan_to)
             active_target_line = float(st.session_state.get("input_target_utbk_val", saved_target_default))
