@@ -164,11 +164,11 @@ ALIAS_KOLOM_IMPORT = {
 }
 
 GEMINI_MODEL_OPTIONS = [
-    "gemini-3-flash-preview",
+    "gemini-4-hydrogen",
     "gemini-flash-latest",
-    "gemini-3.1-pro-preview",
     "gemini-pro-latest",
 ]
+
 
 # ==============================================================================
 # 2. INJEKSI CSS TEMA BIRU TENANG & TABEL TANPA GARIS
@@ -2980,6 +2980,87 @@ def get_gemini_api_key() -> str:
     return os.environ.get("GEMINI_API_KEY", "").strip()
 
 
+def _ekstrak_model_dari_client(client: genai.Client) -> list[str]:
+    model_valid: list[str] = []
+    kata_kunci_non_teks = (
+        "embedding",
+        "imagen",
+        "veo",
+        "lyria",
+        "aqa",
+        "tts",
+        "bisociative",
+        "robotics",
+    )
+    for m in client.models.list():
+        raw_name = getattr(m, "name", "") or ""
+        clean_name = raw_name.replace("models/", "", 1).strip()
+        if not clean_name:
+            continue
+
+        low_name = clean_name.lower()
+        if any(k in low_name for k in kata_kunci_non_teks):
+            continue
+
+        actions = getattr(m, "supported_actions", None) or getattr(
+            m, "supported_generation_methods", None
+        )
+        if actions is not None and "generateContent" not in actions:
+            continue
+
+        if clean_name not in model_valid:
+            model_valid.append(clean_name)
+    return model_valid
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def _fetch_daftar_model_cached(key_hash: str, api_key: str) -> tuple[list[str], str | None]:
+    if not api_key:
+        return GEMINI_MODEL_OPTIONS.copy(), None
+
+    hasil_gabungan: list[str] = []
+    last_err: str | None = None
+
+    klien_opsi = [
+        lambda: genai.Client(api_key=api_key),
+        lambda: genai.Client(api_key=api_key, http_options={"api_version": "v1beta"}),
+    ]
+    for buat_client in klien_opsi:
+        try:
+            client = buat_client()
+            for nama_m in _ekstrak_model_dari_client(client):
+                if nama_m not in hasil_gabungan:
+                    hasil_gabungan.append(nama_m)
+            if hasil_gabungan:
+                break
+        except Exception as e:
+            last_err = str(e)
+
+    if not hasil_gabungan:
+        return GEMINI_MODEL_OPTIONS.copy(), last_err
+
+    prioritas = [
+        "gemini-4-hydrogen",
+        "gemini-4-neon",
+        "gemini-4-argon",
+        "gemini-4-carbon",
+        "gemini-flash-latest",
+        "gemini-pro-latest",
+    ]
+    terurut = [m for m in prioritas if m in hasil_gabungan] + [
+        m for m in hasil_gabungan if m not in prioritas
+    ]
+    return terurut, None
+
+
+def get_daftar_model_gemini_tersedia() -> tuple[list[str], str | None]:
+    api_key = get_gemini_api_key()
+    if not api_key:
+        return GEMINI_MODEL_OPTIONS.copy(), None
+    key_hash = hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:16]
+    return _fetch_daftar_model_cached(key_hash, api_key)
+
+
 def ringkas_data_untuk_gemini(
     filtered_df: pd.DataFrame,
     utbk_labels: dict[str, str],
@@ -3030,7 +3111,7 @@ def generate_analisis_gemini(
     sel_siswa: str,
     target_skor: float,
     catatan_tambahan: str = "",
-    model_name: str = "gemini-3-flash-preview",
+    model_name: str = "",
 ) -> tuple[str | None, str | None]:
     api_key = get_gemini_api_key()
     if not api_key:
@@ -3059,26 +3140,47 @@ def generate_analisis_gemini(
         f"Gunakan angka yang presisi sesuai data di atas dan hindari basa-basi pembuka/penutup."
     ).strip()
 
-    kandidat_model = [model_name] + [
-        m for m in ("gemini-flash-latest", "gemini-3-flash-preview") if m != model_name
-    ]
-    last_err = ""
+    daftar_aktif, _ = get_daftar_model_gemini_tersedia()
+    kandidat_awal = (
+        ([model_name.strip()] if model_name and model_name.strip() else [])
+        + daftar_aktif
+        + GEMINI_MODEL_OPTIONS
+    )
+    kandidat_unik: list[str] = []
+    for m in kandidat_awal:
+        if m and m not in kandidat_unik:
+            kandidat_unik.append(m)
 
-    try:
-        client = genai.Client(api_key=api_key)
-        for m_try in kandidat_model:
+    last_err = ""
+    konfigurasi_client = [
+        ("default", lambda: genai.Client(api_key=api_key)),
+        ("v1beta", lambda: genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})),
+    ]
+
+    for _, buat_client in konfigurasi_client:
+        try:
+            client = buat_client()
+        except Exception as e_cli:
+            last_err = str(e_cli)
+            continue
+
+        ada_error_non_404 = False
+        for m_try in kandidat_unik:
             try:
                 response = client.models.generate_content(model=m_try, contents=prompt)
                 if response and response.text:
                     return response.text, None
             except Exception as err_m:
                 last_err = str(err_m)
-                if "NOT_FOUND" in last_err or "404" in last_err:
+                if "NOT_FOUND" in last_err or "404" in last_err or "not supported" in last_err:
                     continue
+                ada_error_non_404 = True
                 break
-        return None, f"Gagal terhubung ke Gemini API: {last_err}"
-    except Exception as e:
-        return None, f"Gagal terhubung ke Gemini API: {e}"
+
+        if ada_error_non_404:
+            break
+
+    return None, f"Gagal terhubung ke Gemini API: {last_err}"
 
 
 # ==============================================================================
@@ -3736,7 +3838,8 @@ def render_dashboard_page() -> None:
                     placeholder="Contoh: Fokus strategi menaikkan PK & PM menuju target 750 untuk S1 Kecerdasan Buatan IPB",
                 )
             with ai_c2:
-                model_ai = st.selectbox("Model Gemini", GEMINI_MODEL_OPTIONS)
+                opsi_model_ai, _ = get_daftar_model_gemini_tersedia()
+                model_ai = st.selectbox("Model Gemini", opsi_model_ai, key="sel_model_ai_dash")
 
             btn_col1, btn_col2 = st.columns([1.4, 1.0])
             with btn_col1:
@@ -3869,6 +3972,7 @@ def render_dashboard_page() -> None:
                         ringkasan_statistik=ringkasan_auto,
                         sel_siswa=sel_siswa,
                         target_skor=target_skor,
+                        model_name=st.session_state.get("sel_model_ai_dash", ""),
                     )
                     if gen_txt:
                         teks_ai_untuk_pdf = gen_txt
@@ -4456,6 +4560,7 @@ def render_kelola_user_page() -> None:
             )
             if st.button("💾 Simpan API Key Gemini", type="primary", use_container_width=True):
                 set_setting("gemini_api_key", new_api_key.strip())
+                _fetch_daftar_model_cached.clear()
                 st.success("✅ API Key Gemini berhasil diperbarui!")
                 st.rerun()
 
