@@ -592,6 +592,9 @@ def load_all_nilai() -> pd.DataFrame:
     if not df.empty:
         for col in [*SUB_UTBK_COLS, "total_utbk"]:
             df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0.0)
+        for col_str in ["nis", "nama", "kategori", "nama_to", "tanggal"]:
+            if col_str in df.columns:
+                df[col_str] = df[col_str].fillna("").astype(str)
     return df
 
 
@@ -665,25 +668,30 @@ def normalisasi_kunci(val: object) -> str:
     return re.sub(r"\s+", " ", str(val or "").strip()).lower()
 
 
-def _natural_key(text: str) -> list[object]:
-    return [
-        int(part) if part.isdigit() else part.lower()
-        for part in re.split(r"(\d+)", str(text))
-    ]
+def _natural_key(text: object) -> tuple:
+    return tuple(
+        (0, int(part)) if part.isdigit() else (1, part.lower())
+        for part in re.split(r"(\d+)", str(text or ""))
+    )
 
 
 def urutkan_seri_to(df: pd.DataFrame) -> list[str]:
-    if df.empty:
+    if df.empty or "nama_to" not in df.columns:
         return []
-    summary = df.groupby("nama_to", as_index=False).agg(
-        min_tgl=("tanggal", "min"),
-        min_id=("id", "min"),
-    )
-    summary["_nat"] = summary["nama_to"].apply(_natural_key)
-    summary = summary.sort_values(
-        by=["min_tgl", "_nat", "min_id"], ascending=[True, True, True]
-    )
-    return summary["nama_to"].tolist()
+
+    work = df.copy()
+    work["nama_to_str"] = work["nama_to"].fillna("").astype(str)
+    work["tanggal_str"] = work["tanggal"].fillna("9999-12-31").astype(str)
+    work["id_num"] = pd.to_numeric(work.get("id", 0), errors="coerce").fillna(0)
+
+    records_meta: list[tuple[str, str, float]] = []
+    for nama_to_val, grp in work.groupby("nama_to_str", sort=False):
+        min_tgl = str(grp["tanggal_str"].min())
+        min_id = float(grp["id_num"].min())
+        records_meta.append((str(nama_to_val), min_tgl, min_id))
+
+    records_meta.sort(key=lambda item: (item[1], _natural_key(item[0]), item[2]))
+    return [item[0] for item in records_meta]
 
 
 def kategorikan_skor(nilai: float) -> str:
@@ -1653,7 +1661,7 @@ def susun_data_pie_dengan_siswa(df_sumber: pd.DataFrame, col_db: str) -> pd.Data
         else:
             daftar_str = "-"
 
-        rows.append({"Kategori Skor": kat, "Jumlah": jml, "Daftar Siswa": daftar_str})
+        rows.append({"Kategori Skor": str(kat), "Jumlah": int(jml), "Daftar Siswa": str(daftar_str)})
     return pd.DataFrame(rows)
 
 
@@ -1678,7 +1686,7 @@ def buat_tabel_rekap_subtes(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFram
     )
     rekap_df.insert(0, "No.", [str(i) for i in range(1, len(rekap_df) + 1)])
     rekap_df.columns = ["No.", "Nama Siswa", "Seri TO", "Skor"]
-    rekap_df['Skor'] = rekap_df['Skor'].apply(lambda x: f"{round(x, 2):g}")
+    rekap_df["Skor"] = rekap_df["Skor"].apply(lambda x: f"{round(x, 2):g}")
     return rekap_df
 
 
@@ -1738,6 +1746,17 @@ def render_tabel_tanpa_garis(
         f"</div>"
     )
     st.markdown(table_html, unsafe_allow_html=True)
+
+
+def urutkan_df_by_to(df_agg: pd.DataFrame, urutan_to: list[str]) -> pd.DataFrame:
+    if df_agg.empty:
+        return df_agg
+    order_map = {str(val): idx for idx, val in enumerate(urutan_to)}
+    out = df_agg.copy()
+    out["nama_to"] = out["nama_to"].astype(str)
+    out["_ord"] = out["nama_to"].map(lambda x: order_map.get(x, len(order_map)))
+    out = out.sort_values("_ord", kind="mergesort").drop(columns=["_ord"]).reset_index(drop=True)
+    return out
 
 
 # ==============================================================================
@@ -1910,8 +1929,7 @@ def buat_chart_tren_utbk_pdf(
         max_val=("total_utbk", "max"),
         min_val=("total_utbk", "min"),
     )
-    agg_total["nama_to"] = pd.Categorical(agg_total["nama_to"], categories=urutan_to, ordered=True)
-    agg_total = agg_total.sort_values("nama_to")
+    agg_total = urutkan_df_by_to(agg_total, urutan_to)
 
     x_labels = agg_total["nama_to"].astype(str).tolist()
     y_mean = agg_total["mean_val"].tolist()
@@ -1986,8 +2004,7 @@ def buat_chart_tren_utbk_pdf(
     sub_series = []
     for idx, (col_db, label_sub) in enumerate(utbk_labels.items()):
         agg_sub = filtered_df.groupby("nama_to", as_index=False)[col_db].mean()
-        agg_sub["nama_to"] = pd.Categorical(agg_sub["nama_to"], categories=urutan_to, ordered=True)
-        agg_sub = agg_sub.sort_values("nama_to")
+        agg_sub = urutkan_df_by_to(agg_sub, urutan_to)
         vals = agg_sub[col_db].tolist()
         sub_all_vals.extend(vals)
         sub_series.append((idx, label_sub, agg_sub["nama_to"].astype(str).tolist(), vals))
@@ -3291,7 +3308,7 @@ def render_dashboard_page() -> None:
             col_donut_main, col_top_main = st.columns([1.35, 1.0])
             with col_donut_main:
                 df_pie_main = susun_data_pie_dengan_siswa(df_capai, "total_utbk")
-                df_pie_nonzero = df_pie_main[df_pie_main["Jumlah"] > 0]
+                df_pie_nonzero = df_pie_main[df_pie_main["Jumlah"] > 0].reset_index(drop=True)
                 fig_donut = px.pie(
                     df_pie_nonzero,
                     names="Kategori Skor",
@@ -3370,7 +3387,7 @@ def render_dashboard_page() -> None:
                         )
 
                         df_pie_s = susun_data_pie_dengan_siswa(df_capai, col_db)
-                        df_pie_s_nz = df_pie_s[df_pie_s["Jumlah"] > 0]
+                        df_pie_s_nz = df_pie_s[df_pie_s["Jumlah"] > 0].reset_index(drop=True)
                         fig_sub = px.pie(
                             df_pie_s_nz,
                             names="Kategori Skor",
@@ -3409,8 +3426,7 @@ def render_dashboard_page() -> None:
             minim=("total_utbk", "min"),
             jumlah_data=("total_utbk", "count"),
         )
-        agg_tren["nama_to"] = pd.Categorical(agg_tren["nama_to"], categories=urutan_to_aktif, ordered=True)
-        agg_tren = agg_tren.sort_values("nama_to").reset_index(drop=True)
+        agg_tren = urutkan_df_by_to(agg_tren, urutan_to_aktif)
 
         with st.container(border=True):
             fig_tren_tot = go.Figure()
@@ -3475,8 +3491,7 @@ def render_dashboard_page() -> None:
             all_sub_y = [target_skor]
             for idx_s, (col_db, label_sub) in enumerate(UTBK_LABELS.items()):
                 agg_s = filtered_df.groupby("nama_to", as_index=False)[col_db].mean()
-                agg_s["nama_to"] = pd.Categorical(agg_s["nama_to"], categories=urutan_to_aktif, ordered=True)
-                agg_s = agg_s.sort_values("nama_to")
+                agg_s = urutkan_df_by_to(agg_s, urutan_to_aktif)
                 ys = agg_s[col_db].round(2).tolist()
                 all_sub_y.extend(ys)
                 fig_tren_sub.add_trace(
