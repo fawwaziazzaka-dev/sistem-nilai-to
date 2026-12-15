@@ -3068,26 +3068,114 @@ def ringkas_data_untuk_gemini(
     sel_kategori: str,
     target_skor: float,
 ) -> str:
+    if filtered_df.empty:
+        return "Tidak ada data tersedia."
+
     urutan_to = urutkan_seri_to(filtered_df)
+    order_map = {str(s): idx for idx, s in enumerate(urutan_to)}
+
     mean_total = float(filtered_df["total_utbk"].mean())
     max_total = float(filtered_df["total_utbk"].max())
     min_total = float(filtered_df["total_utbk"].min())
     gap_target = target_skor - mean_total
 
+    best_rec = filtered_df.loc[filtered_df["total_utbk"].idxmax()]
+    worst_rec = filtered_df.loc[filtered_df["total_utbk"].idxmin()]
+
+    # 1. Tren agregat antar seri TO
     baris_tren = [
         f"- {seri}: Rata-rata {filtered_df[filtered_df['nama_to'] == seri]['total_utbk'].mean():.2f} "
         f"({len(filtered_df[filtered_df['nama_to'] == seri])} data)"
         for seri in urutan_to
     ]
 
+    # 2. Perbandingan kategori (Internal vs Eksternal)
+    baris_kategori = []
+    for kat_val, grp_kat in filtered_df.groupby("kategori"):
+        baris_kategori.append(
+            f"- {kat_val} ({grp_kat['nama'].nunique()} siswa, {len(grp_kat)} record): "
+            f"Rata2 Total={grp_kat['total_utbk'].mean():.2f} | "
+            f"PU={grp_kat['utbk_pu'].mean():.1f}, PK={grp_kat['utbk_pk'].mean():.1f}, "
+            f"PPU={grp_kat['utbk_ppu'].mean():.1f}, PBM={grp_kat['utbk_pbm'].mean():.1f}, "
+            f"Lit.Indo={grp_kat['utbk_lit_indo'].mean():.1f}, Lit.Ing={grp_kat['utbk_lit_ing'].mean():.1f}, "
+            f"PM={grp_kat['utbk_pm'].mean():.1f}"
+        )
+
+    # 3. Rata-rata & Top peraih per sub-tes (sesuai kartu sorotan diagram)
     to_terakhir = urutan_to[-1]
     df_last = filtered_df[filtered_df["nama_to"] == to_terakhir]
-    baris_subtes = [
-        f"- {label_sub}: TO Terakhir ({to_terakhir}) = {float(df_last[col_db].mean()):.2f} "
-        f"| Rata-rata Semua TO = {float(filtered_df[col_db].mean()):.2f}"
-        for col_db, label_sub in utbk_labels.items()
-        if col_db in filtered_df.columns
+    baris_subtes = []
+    baris_top_subtes = []
+
+    for col_db, label_sub in utbk_labels.items():
+        if col_db not in filtered_df.columns:
+            continue
+        mean_last = float(df_last[col_db].mean())
+        mean_all = float(filtered_df[col_db].mean())
+        baris_subtes.append(
+            f"- {label_sub}: TO Terakhir ({to_terakhir}) = {mean_last:.2f} | Rata-rata Semua TO = {mean_all:.2f}"
+        )
+
+        top5_rekor = filtered_df.sort_values(by=col_db, ascending=False).head(5)
+        list_rekor = [
+            f"{i}. {r['nama']} ({r['nama_to']}: {round(float(r[col_db]), 2):g})"
+            for i, (_, r) in enumerate(top5_rekor.iterrows(), start=1)
+        ]
+
+        top3_avg = (
+            filtered_df.groupby("nama", as_index=False)[col_db]
+            .mean()
+            .sort_values(by=col_db, ascending=False)
+            .head(3)
+        )
+        list_avg = [
+            f"{r['nama']} (rata2 {float(r[col_db]):.2f})"
+            for _, r in top3_avg.iterrows()
+        ]
+
+        baris_top_subtes.append(
+            f"- {label_sub}:\n"
+            f"  * Rekor Tertinggi: {', '.join(list_rekor)}\n"
+            f"  * Rata-rata Siswa Tertinggi: {', '.join(list_avg)}"
+        )
+
+    # 4. Jejak progres & konsistensi per siswa
+    baris_progres_siswa = []
+    for (nis_val, nama_val), grp_s in filtered_df.groupby(["nis", "nama"]):
+        grp_sorted = grp_s.copy()
+        grp_sorted["_ord"] = grp_sorted["nama_to"].astype(str).map(lambda x: order_map.get(x, 999))
+        grp_sorted = grp_sorted.sort_values("_ord")
+
+        skor_awal = float(grp_sorted.iloc[0]["total_utbk"])
+        skor_akhir = float(grp_sorted.iloc[-1]["total_utbk"])
+        delta_s = skor_akhir - skor_awal
+        jejak = " -> ".join(
+            f"{r['nama_to']}:{float(r['total_utbk']):.1f}" for _, r in grp_sorted.iterrows()
+        )
+        baris_progres_siswa.append(
+            f"- {nama_val} ({nis_val}): Rata2={grp_sorted['total_utbk'].mean():.2f}, "
+            f"Perubahan Awal->Akhir={delta_s:+.2f} [{jejak}]"
+        )
+
+    # 5. Dataset mentah lengkap per record (untuk menjawab pertanyaan analitis/konsultasi bebas)
+    df_raw_sorted = filtered_df.copy()
+    df_raw_sorted["_ord"] = df_raw_sorted["nama_to"].astype(str).map(lambda x: order_map.get(x, 999))
+    df_raw_sorted = df_raw_sorted.sort_values(["_ord", "total_utbk"], ascending=[True, False])
+
+    batas_record = 250
+    df_kirim = df_raw_sorted.head(batas_record)
+    baris_mentah = [
+        f"{r['nama']} | {r['nis']} | {r['kategori']} | {r['nama_to']} ({r['tanggal']}) | "
+        f"PU={r['utbk_pu']:g}, PK={r['utbk_pk']:g}, PPU={r['utbk_ppu']:g}, PBM={r['utbk_pbm']:g}, "
+        f"L.Ind={r['utbk_lit_indo']:g}, L.Ing={r['utbk_lit_ing']:g}, PM={r['utbk_pm']:g} | "
+        f"Rata2={float(r['total_utbk']):.2f}"
+        for _, r in df_kirim.iterrows()
     ]
+    catatan_potong = (
+        f" (ditampilkan {batas_record} dari {len(df_raw_sorted)} record)"
+        if len(df_raw_sorted) > batas_record
+        else f" (total {len(df_raw_sorted)} record lengkap)"
+    )
 
     konteks_subjek = (
         f"Individu Siswa: {sel_siswa}"
@@ -3099,10 +3187,16 @@ def ringkas_data_untuk_gemini(
         f"Subjek Evaluasi: {konteks_subjek}\n"
         f"Kategori Filter: {sel_kategori}\n"
         f"Target Skor UTBK: {target_skor:g}\n"
-        f"Statistik Keseluruhan: Rata-rata = {mean_total:.2f}, Tertinggi = {max_total:.2f}, "
-        f"Terendah = {min_total:.2f}, Selisih ke Target = {gap_target:+.2f} poin\n\n"
+        f"Statistik Keseluruhan: Rata-rata = {mean_total:.2f}, "
+        f"Tertinggi = {max_total:.2f} ({best_rec['nama']} - {best_rec['nama_to']}), "
+        f"Terendah = {min_total:.2f} ({worst_rec['nama']} - {worst_rec['nama_to']}), "
+        f"Selisih ke Target = {gap_target:+.2f} poin\n\n"
         f"Perkembangan Antar Seri TO:\n{chr(10).join(baris_tren)}\n\n"
-        f"Rincian Skor Sub-tes UTBK:\n{chr(10).join(baris_subtes)}"
+        f"Perbandingan per Kategori Peserta:\n{chr(10).join(baris_kategori)}\n\n"
+        f"Rata-rata Skor Sub-tes UTBK:\n{chr(10).join(baris_subtes)}\n\n"
+        f"Sorotan Peraih Skor Tertinggi per Sub-tes (Data Diagram):\n{chr(10).join(baris_top_subtes)}\n\n"
+        f"Jejak Perkembangan & Konsistensi Tiap Siswa:\n{chr(10).join(baris_progres_siswa)}\n\n"
+        f"Dataset Mentah Lengkap Per Record{catatan_potong}:\n{chr(10).join(baris_mentah)}"
     ).strip()
 
 
@@ -3112,6 +3206,7 @@ def generate_analisis_gemini(
     target_skor: float,
     catatan_tambahan: str = "",
     model_name: str = "",
+    paksa_laporan_formal: bool = False,
 ) -> tuple[str | None, str | None]:
     api_key = get_gemini_api_key()
     if not api_key:
@@ -3120,25 +3215,47 @@ def generate_analisis_gemini(
             "API Key Gemini belum diatur. Silakan isi di menu Admin (Kelola Akun User) atau Streamlit Secrets.",
         )
 
-    gaya_bahasa = (
-        f"Berikan evaluasi personal langsung untuk siswa **{sel_siswa}** dengan gaya mentor UTBK yang objektif, tajam, dan memotivasi."
-        if sel_siswa != "Semua Siswa"
-        else "Berikan evaluasi tingkat kelas/kelompok untuk pengajar/admin dengan gaya analis akademik yang sistematis."
-    )
+    pertanyaan_user = "" if paksa_laporan_formal else catatan_tambahan.strip()
 
-    prompt = (
-        f"Anda adalah Konsultan & Analis Data Evaluasi UTBK SNBT profesional.\n"
-        f"{gaya_bahasa}\n\n"
-        f"Berikut adalah data hasil Try Out UTBK aktual:\n"
-        f"{ringkasan_statistik}\n\n"
-        f"Instruksi Tambahan Pengguna: {catatan_tambahan if catatan_tambahan.strip() else 'Tidak ada.'}\n\n"
-        f"Susun analisis dalam bahasa Indonesia menggunakan format Markdown yang rapi dengan struktur berikut:\n"
-        f"1. **Ringkasan Eksekutif & Status Target ({target_skor:g})**: Evaluasi posisi skor saat ini terhadap target dan konsistensi tren antar TO.\n"
-        f"2. **Diagnosis Kekuatan & Kelemahan Sub-tes**: Identifikasi 2 sub-tes penopang skor utama dan 2 sub-tes penghambat (bottleneck) beserta dampak poinnya.\n"
-        f"3. **Simulasi Strategi Pengejaran Target**: Hitung pembagian kenaikan poin yang paling realistis pada tiap sub-tes agar rata-rata menembus {target_skor:g}.\n"
-        f"4. **Rencana Aksi Belajar Konkret (2 Minggu ke Depan)**: Berikan 3-4 langkah latihan spesifik berdasarkan sub-tes terlemah tersebut.\n\n"
-        f"Gunakan angka yang presisi sesuai data di atas dan hindari basa-basi pembuka/penutup."
-    ).strip()
+    if pertanyaan_user:
+        subjek_konteks = (
+            f"siswa **{sel_siswa}**"
+            if sel_siswa != "Semua Siswa"
+            else "kelompok/kelas sesuai filter aktif di dashboard"
+        )
+        prompt = (
+            f"Anda adalah Konsultan Akademik, Analis Data UTBK SNBT, dan Mentor Pendidikan cerdas yang terintegrasi di dalam Dashboard Evaluasi Nilai UTBK.\n"
+            f"Subjek yang sedang dilihat pengguna di dashboard adalah {subjek_konteks} dengan target skor **{target_skor:g}**.\n\n"
+            f"Pertanyaan / Permintaan Pengguna:\n"
+            f"\"{pertanyaan_user}\"\n\n"
+            f"Referensi Dataset Aktual dari Dashboard:\n"
+            f"{ringkasan_statistik}\n\n"
+            f"Instruksi Kerja:\n"
+            f"- Sesuaikan gaya, struktur, dan kedalaman jawaban sepenuhnya dengan apa yang ditanyakan pengguna.\n"
+            f"- Gabungkan fakta & angka aktual dari dataset di atas dengan pengetahuan umum Anda (seperti peta persaingan PTN/SNBT, kecocokan jurusan berdasarkan keunggulan sub-tes, strategi belajar, maupun analisis data).\n"
+            f"- Jika pengguna menanyakan rekomendasi kampus/jurusan yang cocok, analisis berdasarkan kekuatan sub-tes dan tren skor aktual dalam dataset, lalu berikan opsi realistis (pilihan ketat, rasional, dan aman) beserta catatan bahwa ambang skor SNBT bersifat estimasi.\n"
+            f"- Jika pertanyaan menyangkut perhitungan, peringkat, atau perbandingan spesifik antar siswa/TO, hitung langsung dari dataset mentah yang tersedia.\n"
+            f"- Gunakan bahasa Indonesia yang natural, tajam, dan terstruktur rapi (Markdown), tanpa basa-basi pembuka."
+        ).strip()
+    else:
+        gaya_bahasa = (
+            f"Berikan evaluasi personal langsung untuk siswa **{sel_siswa}** dengan gaya mentor UTBK yang objektif, tajam, dan memotivasi."
+            if sel_siswa != "Semua Siswa"
+            else "Berikan evaluasi tingkat kelas/kelompok untuk pengajar/admin dengan gaya analis akademik yang sistematis."
+        )
+
+        prompt = (
+            f"Anda adalah Konsultan & Analis Data Evaluasi UTBK SNBT profesional.\n"
+            f"{gaya_bahasa}\n\n"
+            f"Berikut adalah dataset lengkap hasil Try Out UTBK aktual:\n"
+            f"{ringkasan_statistik}\n\n"
+            f"Susun analisis dalam bahasa Indonesia menggunakan format Markdown yang rapi dengan struktur berikut:\n"
+            f"1. **Ringkasan Eksekutif & Status Target ({target_skor:g})**: Evaluasi posisi skor saat ini terhadap target, peraih skor tertinggi/terendah, dan konsistensi tren antar TO.\n"
+            f"2. **Diagnosis Kekuatan & Kelemahan Sub-tes**: Identifikasi 2 sub-tes penopang skor utama dan 2 sub-tes penghambat (bottleneck) beserta dampak poinnya.\n"
+            f"3. **Simulasi Strategi Pengejaran Target**: Hitung pembagian kenaikan poin yang paling realistis pada tiap sub-tes agar rata-rata menembus {target_skor:g}.\n"
+            f"4. **Rencana Aksi Belajar Konkret (2 Minggu ke Depan)**: Berikan 3-4 langkah latihan spesifik berdasarkan sub-tes terlemah tersebut.\n\n"
+            f"Gunakan nama siswa dan angka presisi yang ada pada dataset di atas, serta hindari basa-basi pembuka/penutup."
+        ).strip()
 
     daftar_aktif, _ = get_daftar_model_gemini_tersedia()
     kandidat_awal = (
@@ -3826,16 +3943,17 @@ def render_dashboard_page() -> None:
     # --- TAB 4: ANALISIS CERDAS & STRATEGI BELAJAR (GEMINI AI) ---
     with tab_ai:
         with st.container(border=True):
-            st.markdown("#### 🤖 Konsultan Evaluasi UTBK Berbasis Gemini AI")
+            st.markdown("#### 🤖 Asisten Cerdas & Konsultan UTBK (Gemini AI)")
             st.caption(
-                "Hasil analisis di bawah ini otomatis ikut terlampir pada **Bab 9 Laporan PDF** apabila Anda mengunduh laporan setelah membuatnya."
+                "Tanyakan apa saja secara bebas (rekomendasi kampus & jurusan PTN yang cocok, analisis tren siswa, simulasi skor), "
+                "atau **kosongkan kolom pertanyaan** untuk membuat laporan evaluasi lengkap 4 bagian."
             )
 
             ai_c1, ai_c2 = st.columns([2.4, 1.0])
             with ai_c1:
                 catatan_ai = st.text_input(
-                    "Catatan / Fokus Tambahan untuk AI (Opsional)",
-                    placeholder="Contoh: Fokus strategi menaikkan PK & PM menuju target 750 untuk S1 Kecerdasan Buatan IPB",
+                    "Tanya Apa Saja / Fokus Analisis (Kosongkan = Laporan Evaluasi Lengkap)",
+                    placeholder="Contoh: Kampus dan jurusan PTN mana yang paling cocok dengan pola nilai ini?",
                 )
             with ai_c2:
                 opsi_model_ai, _ = get_daftar_model_gemini_tersedia()
@@ -3843,19 +3961,25 @@ def render_dashboard_page() -> None:
 
             btn_col1, btn_col2 = st.columns([1.4, 1.0])
             with btn_col1:
+                label_tombol_ai = (
+                    "✨ Tanyakan ke Gemini AI"
+                    if catatan_ai.strip()
+                    else "✨ Generate Laporan Evaluasi Lengkap"
+                )
                 klik_gen_ai = st.button(
-                    "✨ Generate Analisis & Strategi Gemini AI", type="primary", use_container_width=True
+                    label_tombol_ai, type="primary", use_container_width=True
                 )
             with btn_col2:
                 if st.session_state.get("hasil_analisis_ai"):
-                    if st.button("🗑️ Hapus Hasil Analisis AI", use_container_width=True):
+                    if st.button("🗑️ Bersihkan Jawaban AI", use_container_width=True):
                         st.session_state["hasil_analisis_ai"] = ""
+                        st.session_state["hasil_qa_kustom_ai"] = ""
+                        st.session_state["pertanyaan_qa_kustom_ai"] = ""
+                        st.session_state["ai_is_formal"] = False
                         st.rerun()
 
             if klik_gen_ai:
-                with st.spinner(
-                    "Sedang menganalisis tren nilai, gap sub-tes, dan menyusun strategi belajar dengan Gemini AI..."
-                ):
+                with st.spinner("Sedang menganalisis data & menyusun jawaban dengan Gemini AI..."):
                     ringkasan_stat = ringkas_data_untuk_gemini(
                         filtered_df=filtered_df,
                         utbk_labels=UTBK_LABELS,
@@ -3869,20 +3993,32 @@ def render_dashboard_page() -> None:
                         target_skor=target_skor,
                         catatan_tambahan=catatan_ai,
                         model_name=model_ai,
+                        paksa_laporan_formal=False,
                     )
                     if err_ai:
                         st.error(f"❌ {err_ai}")
                     elif teks_ai:
                         st.session_state["hasil_analisis_ai"] = teks_ai
-                        st.success("✅ Analisis Gemini AI berhasil dibuat dan siap dilampirkan ke PDF!")
+                        if catatan_ai.strip():
+                            st.session_state["ai_is_formal"] = False
+                            st.session_state["pertanyaan_qa_kustom_ai"] = catatan_ai.strip()
+                            st.session_state["hasil_qa_kustom_ai"] = teks_ai
+                        else:
+                            st.session_state["ai_is_formal"] = True
+                            st.session_state["hasil_qa_kustom_ai"] = ""
+                            st.session_state["pertanyaan_qa_kustom_ai"] = ""
+                        st.success("✅ Jawaban Gemini AI siap!")
 
             hasil_ai_tersimpan = st.session_state.get("hasil_analisis_ai", "")
             if hasil_ai_tersimpan:
                 st.divider()
+                if st.session_state.get("pertanyaan_qa_kustom_ai"):
+                    st.markdown(f"**💬 Pertanyaan:** *{st.session_state['pertanyaan_qa_kustom_ai']}*")
                 st.markdown(hasil_ai_tersimpan)
             else:
                 st.info(
-                    "💡 Klik tombol **Generate Analisis & Strategi Gemini AI** di atas untuk mendapatkan diagnosis sub-tes dan simulasi kenaikan poin."
+                    "💡 Ketik pertanyaan bebas di atas (misalnya soal rekomendasi kampus/jurusan PTN atau analisis siswa tertentu), "
+                    "atau langsung klik tombol untuk laporan evaluasi menyeluruh."
                 )
 
     # --- TAB 5: DATA LENGKAP & REKAP SUB-TES ---
@@ -3948,10 +4084,19 @@ def render_dashboard_page() -> None:
                 "Sertakan Bab Evaluasi Perbandingan TO", value=True, key="chk_sertakan_cmp_pdf"
             )
         with pdf_c2:
-            ada_ai_siap = bool(st.session_state.get("hasil_analisis_ai", "").strip())
+            ada_ai_formal = bool(
+                st.session_state.get("ai_is_formal")
+                and st.session_state.get("hasil_analisis_ai", "").strip()
+            )
+            ada_qa_kustom = bool(st.session_state.get("hasil_qa_kustom_ai", "").strip())
+            status_lbl_pdf = (
+                "(Tersedia)"
+                if ada_ai_formal
+                else ("(Auto + Lampiran Q&A)" if ada_qa_kustom else "(Generate Otomatis)")
+            )
             sertakan_ai_pdf = st.checkbox(
-                f"Sertakan Bab Analisis Gemini AI {'(Tersedia)' if ada_ai_siap else '(Generate Otomatis)'}",
-                value=ada_ai_siap,
+                f"Sertakan Bab Analisis Gemini AI {status_lbl_pdf}",
+                value=ada_ai_formal or ada_qa_kustom,
                 key="chk_sertakan_ai_pdf",
             )
         with pdf_c3:
@@ -3959,26 +4104,37 @@ def render_dashboard_page() -> None:
 
         if siapkan_pdf:
             with st.spinner("Menyusun grafik resolusi tinggi & merakit dokumen PDF..."):
-                teks_ai_untuk_pdf = st.session_state.get("hasil_analisis_ai", "").strip()
-                if sertakan_ai_pdf and not teks_ai_untuk_pdf:
-                    ringkasan_auto = ringkas_data_untuk_gemini(
-                        filtered_df=filtered_df,
-                        utbk_labels=UTBK_LABELS,
-                        sel_siswa=sel_siswa,
-                        sel_kategori=sel_kategori,
-                        target_skor=target_skor,
-                    )
-                    gen_txt, err_auto = generate_analisis_gemini(
-                        ringkasan_statistik=ringkasan_auto,
-                        sel_siswa=sel_siswa,
-                        target_skor=target_skor,
-                        model_name=st.session_state.get("sel_model_ai_dash", ""),
-                    )
-                    if gen_txt:
-                        teks_ai_untuk_pdf = gen_txt
-                        st.session_state["hasil_analisis_ai"] = gen_txt
-                    elif err_auto:
-                        st.warning(f"⚠️ Analisis AI dilewati pada PDF: {err_auto}")
+                teks_ai_untuk_pdf = ""
+                if sertakan_ai_pdf:
+                    if st.session_state.get("ai_is_formal") and st.session_state.get("hasil_analisis_ai"):
+                        teks_ai_untuk_pdf = st.session_state["hasil_analisis_ai"].strip()
+                    else:
+                        ringkasan_auto = ringkas_data_untuk_gemini(
+                            filtered_df=filtered_df,
+                            utbk_labels=UTBK_LABELS,
+                            sel_siswa=sel_siswa,
+                            sel_kategori=sel_kategori,
+                            target_skor=target_skor,
+                        )
+                        gen_txt, err_auto = generate_analisis_gemini(
+                            ringkasan_statistik=ringkasan_auto,
+                            sel_siswa=sel_siswa,
+                            target_skor=target_skor,
+                            model_name=st.session_state.get("sel_model_ai_dash", ""),
+                            paksa_laporan_formal=True,
+                        )
+                        if gen_txt:
+                            teks_ai_untuk_pdf = gen_txt
+                            qa_tanya = st.session_state.get("pertanyaan_qa_kustom_ai", "").strip()
+                            qa_jawab = st.session_state.get("hasil_qa_kustom_ai", "").strip()
+                            if qa_tanya and qa_jawab:
+                                teks_ai_untuk_pdf += (
+                                    f"\n\n---\n\n"
+                                    f"### Catatan Konsultasi Tambahan ({qa_tanya})\n\n"
+                                    f"{qa_jawab}"
+                                )
+                        elif err_auto:
+                            st.warning(f"⚠️ Analisis AI dilewati pada PDF: {err_auto}")
 
                 pdf_bytes = generate_laporan_utbk_pdf(
                     filtered_df=filtered_df,
