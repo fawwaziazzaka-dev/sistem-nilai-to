@@ -3652,8 +3652,7 @@ if menu == "📊 Dashboard & Grafik Nilai":
                         file_name=f"analisis_gemini_{re.sub(r'[^a-zA-Z0-9]+', '_', sel_siswa.lower())}_{date.today()}.md",
                         mime="text/markdown"
                     )
-
-     with tab_utbk:
+with tab_utbk:
             st.write("")
             label_to_grafik = ", ".join(urutan_to)
             active_target_line = float(st.session_state.get("input_target_utbk_val", saved_target_default))
