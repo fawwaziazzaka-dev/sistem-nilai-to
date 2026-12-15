@@ -163,12 +163,37 @@ ALIAS_KOLOM_IMPORT = {
     "skor utbk": "total_utbk",
 }
 
+# Urutan model berkuota aktif berdasarkan Rate Limits akun Google AI Studio
 GEMINI_MODEL_OPTIONS = [
-    "gemini-4-carbon",
-    "gemini-2.5-flash",
-    "gemini-2.5-pro",
-    "gemini-2.0-flash",
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3-flash",
+    "gemini-2.5-flash-lite",
+    "gemma-4-31b-it",
 ]
+
+# Daftar model yang kuotanya 0 / 0 atau deprecated pada Free Tier
+MODEL_KUOTA_NOL = {
+    "gemini-4-carbon",
+    "gemini-4-neon",
+    "gemini-4-argon",
+    "gemini-3.1-pro",
+    "gemini-3.1-pro-preview",
+    "gemini-3.1-pro-preview-customtools",
+    "gemini-2-flash",
+    "gemini-2.0-flash",
+    "gemini-2.0-flash-001",
+    "gemini-2-flash-lite",
+    "gemini-2.0-flash-lite",
+    "gemini-2.0-flash-lite-001",
+    "gemini-2.5-pro",
+    "gemini-2.5-flash",
+    "gemini-pro-latest",
+    "gemini-flash-latest",
+}
 
 
 # ==============================================================================
@@ -2992,6 +3017,12 @@ def _ekstrak_model_dari_client(client: genai.Client) -> list[str]:
         "tts",
         "bisociative",
         "robotics",
+        "live",
+        "transcribe",
+        "native-audio",
+        "image",
+        "computer-use",
+        "deep-research",
     )
     for m in client.models.list():
         raw_name = getattr(m, "name", "") or ""
@@ -3000,6 +3031,8 @@ def _ekstrak_model_dari_client(client: genai.Client) -> list[str]:
             continue
 
         low_name = clean_name.lower()
+        if low_name in MODEL_KUOTA_NOL:
+            continue
         if any(k in low_name for k in kata_kunci_non_teks):
             continue
 
@@ -3037,24 +3070,13 @@ def _fetch_daftar_model_cached(key_hash: str, api_key: str) -> tuple[list[str], 
         except Exception as e:
             last_err = str(e)
 
-    if not hasil_gabungan:
-        return GEMINI_MODEL_OPTIONS.copy(), last_err
+    # Gabungkan daftar prioritas berkuota aktif dengan hasil filter models.list()
+    terurut: list[str] = list(GEMINI_MODEL_OPTIONS)
+    for m in hasil_gabungan:
+        if m.lower() not in MODEL_KUOTA_NOL and m not in terurut:
+            terurut.append(m)
 
-    # Singkirkan gemini-4-argon dari daftar otomatis jika tersedia penggantinya (gemini-4-carbon)
-    hasil_bersih = [m for m in hasil_gabungan if m != "gemini-4-argon"]
-    if not hasil_bersih:
-        hasil_bersih = hasil_gabungan
-
-    prioritas = [
-        "gemini-4-carbon",
-        "gemini-2.5-flash",
-        "gemini-2.5-pro",
-        "gemini-2.0-flash",
-    ]
-    terurut = [m for m in prioritas if m in hasil_bersih] + [
-        m for m in hasil_bersih if m not in prioritas
-    ]
-    return terurut, None
+    return terurut, last_err
 
 
 def get_daftar_model_gemini_tersedia() -> tuple[list[str], str | None]:
@@ -3161,7 +3183,7 @@ def ringkas_data_untuk_gemini(
     df_raw_sorted["_ord"] = df_raw_sorted["nama_to"].astype(str).map(lambda x: order_map.get(x, 999))
     df_raw_sorted = df_raw_sorted.sort_values(["_ord", "total_utbk"], ascending=[True, False])
 
-    batas_record = 150
+    batas_record = 120
     df_kirim = df_raw_sorted.head(batas_record)
     baris_mentah = [
         f"{r['nama']} | {r['nis']} | {r['kategori']} | {r['nama_to']} | "
@@ -3307,15 +3329,14 @@ def generate_analisis_gemini(
 
     daftar_aktif, _ = get_daftar_model_gemini_tersedia()
 
-    # Hanya gunakan model yang benar-benar terdeteksi aktif di akun API Key + gemini-4-carbon
     kandidat_awal = (
         ([model_name.strip()] if model_name and model_name.strip() else [])
-        + ["gemini-4-carbon"]
+        + GEMINI_MODEL_OPTIONS
         + daftar_aktif
     )
     kandidat_unik: list[str] = []
     for m in kandidat_awal:
-        if not m or m == "gemini-4-argon":
+        if not m or m.lower() in MODEL_KUOTA_NOL:
             continue
         if m not in kandidat_unik:
             kandidat_unik.append(m)
@@ -3334,10 +3355,12 @@ def generate_analisis_gemini(
 
     for idx_m, m_try in enumerate(kandidat_eksekusi):
         max_attempts = 2 if idx_m == 0 else 1
+        # Gemma 4 memiliki batas 16K TPM, pangkas prompt jika terlalu panjang
+        prompt_kirim = prompt[:36000] if m_try.lower().startswith("gemma-") else prompt
 
         for attempt in range(max_attempts):
             try:
-                response = client.models.generate_content(model=m_try, contents=prompt)
+                response = client.models.generate_content(model=m_try, contents=prompt_kirim)
                 if response and response.text:
                     return response.text, None, m_try
             except Exception as err_m:
@@ -3346,7 +3369,7 @@ def generate_analisis_gemini(
                     return None, f"Autentikasi / Kunci API Gemini bermasalah: {last_err}", None
 
                 if attempt + 1 < max_attempts and _is_transient_or_fallback_error(last_err):
-                    time.sleep(1.5)
+                    time.sleep(1.2)
                     continue
 
                 if _is_transient_or_fallback_error(last_err):
@@ -3358,7 +3381,7 @@ def generate_analisis_gemini(
     ringkasan_log = ", ".join(log_error_per_model) if log_error_per_model else last_err
     return (
         None,
-        f"Semua model yang dicoba sedang tidak dapat merespons: {ringkasan_log}. "
+        f"Semua model aktif yang dicoba sedang padat atau mencapai batas sementara: {ringkasan_log}. "
         f"Silakan tunggu 15–30 detik lalu klik ulang tombol.",
         None,
     )
@@ -4011,7 +4034,7 @@ def render_dashboard_page() -> None:
             st.caption(
                 "Tanyakan apa saja secara bebas (peluang lolos PTN, rekomendasi jurusan, analisis tren siswa, simulasi skor), "
                 "atau **kosongkan kolom pertanyaan** untuk membuat laporan evaluasi lengkap 4 bagian. "
-                "Jika model pilihan sedang sibuk (`503`), sistem otomatis berpindah ke model aktif cadangan."
+                "Prioritas model disesuaikan dengan kuota aktif akun Anda (`gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.5-flash-lite` 500 RPD)."
             )
 
             ai_c1, ai_c2 = st.columns([2.4, 1.0])
