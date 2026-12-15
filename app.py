@@ -163,6 +163,13 @@ ALIAS_KOLOM_IMPORT = {
     "skor utbk": "total_utbk",
 }
 
+GEMINI_MODEL_OPTIONS = [
+    "gemini-3-flash-preview",
+    "gemini-flash-latest",
+    "gemini-3.1-pro-preview",
+    "gemini-pro-latest",
+]
+
 # ==============================================================================
 # 2. INJEKSI CSS TEMA BIRU TENANG & TABEL TANPA GARIS
 # ==============================================================================
@@ -3023,7 +3030,7 @@ def generate_analisis_gemini(
     sel_siswa: str,
     target_skor: float,
     catatan_tambahan: str = "",
-    model_name: str = "gemini-2.5-flash",
+    model_name: str = "gemini-3-flash-preview",
 ) -> tuple[str | None, str | None]:
     api_key = get_gemini_api_key()
     if not api_key:
@@ -3052,10 +3059,24 @@ def generate_analisis_gemini(
         f"Gunakan angka yang presisi sesuai data di atas dan hindari basa-basi pembuka/penutup."
     ).strip()
 
+    kandidat_model = [model_name] + [
+        m for m in ("gemini-flash-latest", "gemini-3-flash-preview") if m != model_name
+    ]
+    last_err = ""
+
     try:
         client = genai.Client(api_key=api_key)
-        response = client.models.generate_content(model=model_name, contents=prompt)
-        return response.text, None
+        for m_try in kandidat_model:
+            try:
+                response = client.models.generate_content(model=m_try, contents=prompt)
+                if response and response.text:
+                    return response.text, None
+            except Exception as err_m:
+                last_err = str(err_m)
+                if "NOT_FOUND" in last_err or "404" in last_err:
+                    continue
+                break
+        return None, f"Gagal terhubung ke Gemini API: {last_err}"
     except Exception as e:
         return None, f"Gagal terhubung ke Gemini API: {e}"
 
@@ -3715,7 +3736,7 @@ def render_dashboard_page() -> None:
                     placeholder="Contoh: Fokus strategi menaikkan PK & PM menuju target 750 untuk S1 Kecerdasan Buatan IPB",
                 )
             with ai_c2:
-                model_ai = st.selectbox("Model Gemini", ["gemini-2.5-flash", "gemini-2.5-pro"])
+                model_ai = st.selectbox("Model Gemini", GEMINI_MODEL_OPTIONS)
 
             btn_col1, btn_col2 = st.columns([1.4, 1.0])
             with btn_col1:
