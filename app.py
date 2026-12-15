@@ -164,10 +164,10 @@ ALIAS_KOLOM_IMPORT = {
 }
 
 GEMINI_MODEL_OPTIONS = [
-    "gemini-flash-latest",
-    "gemini-4-hydrogen",
-    "gemini-4-neon",
-    "gemini-pro-latest",
+    "gemini-4-carbon",
+    "gemini-2.5-flash",
+    "gemini-2.5-pro",
+    "gemini-2.0-flash",
 ]
 
 
@@ -3040,16 +3040,19 @@ def _fetch_daftar_model_cached(key_hash: str, api_key: str) -> tuple[list[str], 
     if not hasil_gabungan:
         return GEMINI_MODEL_OPTIONS.copy(), last_err
 
+    # Singkirkan gemini-4-argon dari daftar otomatis jika tersedia penggantinya (gemini-4-carbon)
+    hasil_bersih = [m for m in hasil_gabungan if m != "gemini-4-argon"]
+    if not hasil_bersih:
+        hasil_bersih = hasil_gabungan
+
     prioritas = [
-        "gemini-flash-latest",
-        "gemini-4-hydrogen",
-        "gemini-4-neon",
-        "gemini-pro-latest",
-        "gemini-4-argon",
         "gemini-4-carbon",
+        "gemini-2.5-flash",
+        "gemini-2.5-pro",
+        "gemini-2.0-flash",
     ]
-    terurut = [m for m in prioritas if m in hasil_gabungan] + [
-        m for m in hasil_gabungan if m not in prioritas
+    terurut = [m for m in prioritas if m in hasil_bersih] + [
+        m for m in hasil_bersih if m not in prioritas
     ]
     return terurut, None
 
@@ -3226,9 +3229,23 @@ def _is_transient_or_fallback_error(err_str: str) -> bool:
         "TIMEOUT",
         "NOT_FOUND",
         "404",
+        "NO LONGER AVAILABLE",
         "NOT SUPPORTED",
     )
     return any(k in up for k in kata_lanjut)
+
+
+def _ringkas_kode_error(err_str: str) -> str:
+    up = err_str.upper()
+    if "503" in up or "UNAVAILABLE" in up or "HIGH DEMAND" in up:
+        return "503 Server Sibuk"
+    if "429" in up or "RESOURCE_EXHAUSTED" in up or "QUOTA" in up:
+        return "429 Batas Kuota"
+    if "404" in up or "NOT_FOUND" in up or "NO LONGER AVAILABLE" in up:
+        return "404 Tidak Tersedia"
+    if "504" in up or "TIMEOUT" in up or "DEADLINE_EXCEEDED" in up:
+        return "504 Timeout"
+    return err_str[:90]
 
 
 def generate_analisis_gemini(
@@ -3289,22 +3306,26 @@ def generate_analisis_gemini(
         ).strip()
 
     daftar_aktif, _ = get_daftar_model_gemini_tersedia()
+
+    # Hanya gunakan model yang benar-benar terdeteksi aktif di akun API Key + gemini-4-carbon
     kandidat_awal = (
         ([model_name.strip()] if model_name and model_name.strip() else [])
-        + ["gemini-flash-latest", "gemini-4-hydrogen", "gemini-4-neon", "gemini-pro-latest"]
+        + ["gemini-4-carbon"]
         + daftar_aktif
-        + GEMINI_MODEL_OPTIONS
     )
     kandidat_unik: list[str] = []
     for m in kandidat_awal:
-        if m and m not in kandidat_unik:
+        if not m or m == "gemini-4-argon":
+            continue
+        if m not in kandidat_unik:
             kandidat_unik.append(m)
 
-    # Batasi maksimal 6 kandidat terbaik agar waktu tunggu tetap responsif jika semua server padat
-    kandidat_eksekusi = kandidat_unik[:6]
+    if not kandidat_unik:
+        kandidat_unik = GEMINI_MODEL_OPTIONS.copy()
 
+    kandidat_eksekusi = kandidat_unik[:8]
+    log_error_per_model: list[str] = []
     last_err = ""
-    model_dicoba: list[str] = []
 
     try:
         client = genai.Client(api_key=api_key)
@@ -3312,8 +3333,6 @@ def generate_analisis_gemini(
         return None, f"Gagal menginisialisasi klien Gemini API: {e_cli}", None
 
     for idx_m, m_try in enumerate(kandidat_eksekusi):
-        model_dicoba.append(m_try)
-        # Model pilihan utama dicoba 2x dengan jeda singkat; model cadangan dicoba 1x per model
         max_attempts = 2 if idx_m == 0 else 1
 
         for attempt in range(max_attempts):
@@ -3331,20 +3350,18 @@ def generate_analisis_gemini(
                     continue
 
                 if _is_transient_or_fallback_error(last_err):
-                    # Lanjut ke model cadangan berikutnya!
+                    log_error_per_model.append(f"`{m_try}` ({_ringkas_kode_error(last_err)})")
                     break
 
                 return None, f"Gagal terhubung ke Gemini API ({m_try}): {last_err}", None
 
-    if "503" in last_err or "UNAVAILABLE" in last_err.upper() or "HIGH DEMAND" in last_err.upper():
-        return (
-            None,
-            f"Server Gemini API sedang mengalami lonjakan permintaan tinggi (`503 High Demand`) di semua model cadangan "
-            f"({', '.join(model_dicoba)}). Ini gangguan sementara di sisi server Google — silakan klik ulang tombol dalam 10–30 detik.",
-            None,
-        )
-
-    return None, f"Gagal terhubung ke Gemini API setelah mencoba {', '.join(model_dicoba)}: {last_err}", None
+    ringkasan_log = ", ".join(log_error_per_model) if log_error_per_model else last_err
+    return (
+        None,
+        f"Semua model yang dicoba sedang tidak dapat merespons: {ringkasan_log}. "
+        f"Silakan tunggu 15–30 detik lalu klik ulang tombol.",
+        None,
+    )
 
 
 # ==============================================================================
@@ -3994,7 +4011,7 @@ def render_dashboard_page() -> None:
             st.caption(
                 "Tanyakan apa saja secara bebas (peluang lolos PTN, rekomendasi jurusan, analisis tren siswa, simulasi skor), "
                 "atau **kosongkan kolom pertanyaan** untuk membuat laporan evaluasi lengkap 4 bagian. "
-                "Jika model pilihan sedang sibuk (`503`), sistem otomatis berpindah ke model cadangan."
+                "Jika model pilihan sedang sibuk (`503`), sistem otomatis berpindah ke model aktif cadangan."
             )
 
             ai_c1, ai_c2 = st.columns([2.4, 1.0])
