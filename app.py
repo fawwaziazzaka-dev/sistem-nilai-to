@@ -14,9 +14,11 @@ import io
 import math
 import re
 import secrets
+import os
 import time
 import urllib.request
 from datetime import date, datetime
+from google import genai
 
 # --- KONFIGURASI HALAMAN STREAMLIT ---
 st.set_page_config(
@@ -1977,6 +1979,113 @@ def set_setting(key: str, value: str):
             (key, value)
         )
         conn.commit()
+# ==========================================
+# HELPER INTEGRASI GEMINI AI UNTUK ANALISIS UTBK
+# ==========================================
+def get_gemini_api_key() -> str:
+    key_db = get_setting("gemini_api_key", "").strip()
+    if key_db:
+        return key_db
+    try:
+        key_secret = str(st.secrets.get("GEMINI_API_KEY", "")).strip()
+        if key_secret:
+            return key_secret
+    except Exception:
+        pass
+    return os.environ.get("GEMINI_API_KEY", "").strip()
+
+def ringkas_data_untuk_gemini(
+    filtered_df: pd.DataFrame,
+    utbk_labels: dict,
+    sel_siswa: str,
+    sel_kategori: str,
+    target_skor: float
+) -> str:
+    urutan_to = filtered_df.sort_values(["tanggal", "id"])["nama_to"].drop_duplicates().tolist()
+    mean_total = float(filtered_df["total_utbk"].mean())
+    max_total = float(filtered_df["total_utbk"].max())
+    min_total = float(filtered_df["total_utbk"].min())
+    gap_target = target_skor - mean_total
+
+    baris_tren = []
+    for seri in urutan_to:
+        sub_to = filtered_df[filtered_df["nama_to"] == seri]
+        baris_tren.append(f"- {seri}: Rata-rata {sub_to['total_utbk'].mean():.2f} ({len(sub_to)} data)")
+
+    to_terakhir = urutan_to[-1]
+    df_last = filtered_df[filtered_df["nama_to"] == to_terakhir]
+    baris_subtes = []
+    for col_db, label_sub in utbk_labels.items():
+        if col_db in filtered_df.columns:
+            m_all = float(filtered_df[col_db].mean())
+            m_last = float(df_last[col_db].mean())
+            baris_subtes.append(
+                f"- {label_sub}: TO Terakhir ({to_terakhir}) = {m_last:.2f} | Rata-rata Semua TO = {m_all:.2f}"
+            )
+
+    konteks_subjek = (
+        f"Individu Siswa: {sel_siswa}"
+        if sel_siswa != "Semua Siswa"
+        else f"Kelompok / Kelas ({filtered_df['nama'].nunique()} siswa, total {len(filtered_df)} record)"
+    )
+
+    return f"""
+Subjek Evaluasi: {konteks_subjek}
+Kategori Filter: {sel_kategori}
+Target Skor UTBK: {target_skor:g}
+Statistik Keseluruhan: Rata-rata = {mean_total:.2f}, Tertinggi = {max_total:.2f}, Terendah = {min_total:.2f}, Selisih ke Target = {gap_target:+.2f} poin
+
+Perkembangan Antar Seri TO:
+{chr(10).join(baris_tren)}
+
+Rincian Skor Sub-tes UTBK:
+{chr(10).join(baris_subtes)}
+""".strip()
+
+def generate_analisis_gemini(
+    ringkasan_statistik: str,
+    sel_siswa: str,
+    target_skor: float,
+    catatan_tambahan: str = "",
+    model_name: str = "gemini-2.5-flash"
+) -> tuple[str | None, str | None]:
+    api_key = get_gemini_api_key()
+    if not api_key:
+        return None, "API Key Gemini belum diatur. Silakan isi di menu Admin (Kelola Akun User) atau Streamlit Secrets."
+
+    gaya_bahasa = (
+        f"Berikan evaluasi personal langsung untuk siswa **{sel_siswa}** dengan gaya mentor UTBK yang objektif, tajam, dan memotivasi."
+        if sel_siswa != "Semua Siswa"
+        else "Berikan evaluasi tingkat kelas/kelompok untuk pengajar/admin dengan gaya analis akademik yang sistematis."
+    )
+
+    prompt = f"""
+Anda adalah Konsultan & Analis Data Evaluasi UTBK SNBT profesional.
+{gaya_bahasa}
+
+Berikut adalah data hasil Try Out UTBK aktual:
+{ringkasan_statistik}
+
+Instruksi Tambahan Pengguna: {catatan_tambahan if catatan_tambahan.strip() else "Tidak ada."}
+
+Susun analisis dalam bahasa Indonesia menggunakan format Markdown yang rapi dengan struktur berikut:
+1. **Ringkasan Eksekutif & Status Target ({target_skor:g})**: Evaluasi posisi skor saat ini terhadap target dan konsistensi tren antar TO.
+2. **Diagnosis Kekuatan & Kelemahan Sub-tes**: Identifikasi 2 sub-tes penopang skor utama dan 2 sub-tes penghambat (bottleneck) beserta dampak poinnya.
+3. **Simulasi Strategi Pengejaran Target**: Hitung pembagian kenaikan poin yang paling realistis pada tiap sub-tes agar rata-rata menembus {target_skor:g}.
+4. **Rencana Aksi Belajar Konkret (2 Minggu ke Depan)**: Berikan 3-4 langkah latihan spesifik berdasarkan sub-tes terlemah tersebut.
+
+Gunakan angka yang presisi sesuai data di atas dan hindari basa-basi pembuka/penutup.
+""".strip()
+
+    try:
+        client = genai.Client(api_key=api_key)
+        response = client.models.generate_content(
+            model=model_name,
+            contents=prompt
+        )
+        return response.text, None
+    except Exception as e:
+        return None, f"Gagal terhubung ke Gemini API: {e}"
 
 def jalankan_sinkronisasi_link(force: bool = False) -> dict:
     sync_url = get_setting("gsheet_sync_url", "").strip()
