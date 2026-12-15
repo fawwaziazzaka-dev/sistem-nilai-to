@@ -164,8 +164,9 @@ ALIAS_KOLOM_IMPORT = {
 }
 
 GEMINI_MODEL_OPTIONS = [
-    "gemini-4-hydrogen",
     "gemini-flash-latest",
+    "gemini-4-hydrogen",
+    "gemini-4-neon",
     "gemini-pro-latest",
 ]
 
@@ -3040,12 +3041,12 @@ def _fetch_daftar_model_cached(key_hash: str, api_key: str) -> tuple[list[str], 
         return GEMINI_MODEL_OPTIONS.copy(), last_err
 
     prioritas = [
+        "gemini-flash-latest",
         "gemini-4-hydrogen",
         "gemini-4-neon",
+        "gemini-pro-latest",
         "gemini-4-argon",
         "gemini-4-carbon",
-        "gemini-flash-latest",
-        "gemini-pro-latest",
     ]
     terurut = [m for m in prioritas if m in hasil_gabungan] + [
         m for m in hasil_gabungan if m not in prioritas
@@ -3082,14 +3083,12 @@ def ringkas_data_untuk_gemini(
     best_rec = filtered_df.loc[filtered_df["total_utbk"].idxmax()]
     worst_rec = filtered_df.loc[filtered_df["total_utbk"].idxmin()]
 
-    # 1. Tren agregat antar seri TO
     baris_tren = [
         f"- {seri}: Rata-rata {filtered_df[filtered_df['nama_to'] == seri]['total_utbk'].mean():.2f} "
         f"({len(filtered_df[filtered_df['nama_to'] == seri])} data)"
         for seri in urutan_to
     ]
 
-    # 2. Perbandingan kategori (Internal vs Eksternal)
     baris_kategori = []
     for kat_val, grp_kat in filtered_df.groupby("kategori"):
         baris_kategori.append(
@@ -3101,7 +3100,6 @@ def ringkas_data_untuk_gemini(
             f"PM={grp_kat['utbk_pm'].mean():.1f}"
         )
 
-    # 3. Rata-rata & Top peraih per sub-tes (sesuai kartu sorotan diagram)
     to_terakhir = urutan_to[-1]
     df_last = filtered_df[filtered_df["nama_to"] == to_terakhir]
     baris_subtes = []
@@ -3139,7 +3137,6 @@ def ringkas_data_untuk_gemini(
             f"  * Rata-rata Siswa Tertinggi: {', '.join(list_avg)}"
         )
 
-    # 4. Jejak progres & konsistensi per siswa
     baris_progres_siswa = []
     for (nis_val, nama_val), grp_s in filtered_df.groupby(["nis", "nama"]):
         grp_sorted = grp_s.copy()
@@ -3157,22 +3154,21 @@ def ringkas_data_untuk_gemini(
             f"Perubahan Awal->Akhir={delta_s:+.2f} [{jejak}]"
         )
 
-    # 5. Dataset mentah lengkap per record (untuk menjawab pertanyaan analitis/konsultasi bebas)
     df_raw_sorted = filtered_df.copy()
     df_raw_sorted["_ord"] = df_raw_sorted["nama_to"].astype(str).map(lambda x: order_map.get(x, 999))
     df_raw_sorted = df_raw_sorted.sort_values(["_ord", "total_utbk"], ascending=[True, False])
 
-    batas_record = 250
+    batas_record = 150
     df_kirim = df_raw_sorted.head(batas_record)
     baris_mentah = [
-        f"{r['nama']} | {r['nis']} | {r['kategori']} | {r['nama_to']} ({r['tanggal']}) | "
+        f"{r['nama']} | {r['nis']} | {r['kategori']} | {r['nama_to']} | "
         f"PU={r['utbk_pu']:g}, PK={r['utbk_pk']:g}, PPU={r['utbk_ppu']:g}, PBM={r['utbk_pbm']:g}, "
         f"L.Ind={r['utbk_lit_indo']:g}, L.Ing={r['utbk_lit_ing']:g}, PM={r['utbk_pm']:g} | "
         f"Rata2={float(r['total_utbk']):.2f}"
         for _, r in df_kirim.iterrows()
     ]
     catatan_potong = (
-        f" (ditampilkan {batas_record} dari {len(df_raw_sorted)} record)"
+        f" (ditampilkan {batas_record} teratas dari {len(df_raw_sorted)} record)"
         if len(df_raw_sorted) > batas_record
         else f" (total {len(df_raw_sorted)} record lengkap)"
     )
@@ -3200,6 +3196,41 @@ def ringkas_data_untuk_gemini(
     ).strip()
 
 
+def _is_fatal_auth_error(err_str: str) -> bool:
+    up = err_str.upper()
+    kata_fatal = (
+        "API_KEY_INVALID",
+        "API KEY NOT VALID",
+        "PERMISSION_DENIED",
+        "INVALID_ARGUMENT",
+        "401",
+        "403",
+    )
+    return any(k in up for k in kata_fatal)
+
+
+def _is_transient_or_fallback_error(err_str: str) -> bool:
+    up = err_str.upper()
+    kata_lanjut = (
+        "503",
+        "UNAVAILABLE",
+        "HIGH DEMAND",
+        "OVERLOADED",
+        "429",
+        "RESOURCE_EXHAUSTED",
+        "QUOTA",
+        "500",
+        "502",
+        "504",
+        "DEADLINE_EXCEEDED",
+        "TIMEOUT",
+        "NOT_FOUND",
+        "404",
+        "NOT SUPPORTED",
+    )
+    return any(k in up for k in kata_lanjut)
+
+
 def generate_analisis_gemini(
     ringkasan_statistik: str,
     sel_siswa: str,
@@ -3207,12 +3238,13 @@ def generate_analisis_gemini(
     catatan_tambahan: str = "",
     model_name: str = "",
     paksa_laporan_formal: bool = False,
-) -> tuple[str | None, str | None]:
+) -> tuple[str | None, str | None, str | None]:
     api_key = get_gemini_api_key()
     if not api_key:
         return (
             None,
             "API Key Gemini belum diatur. Silakan isi di menu Admin (Kelola Akun User) atau Streamlit Secrets.",
+            None,
         )
 
     pertanyaan_user = "" if paksa_laporan_formal else catatan_tambahan.strip()
@@ -3233,8 +3265,7 @@ def generate_analisis_gemini(
             f"Instruksi Kerja:\n"
             f"- Sesuaikan gaya, struktur, dan kedalaman jawaban sepenuhnya dengan apa yang ditanyakan pengguna.\n"
             f"- Gabungkan fakta & angka aktual dari dataset di atas dengan pengetahuan umum Anda (seperti peta persaingan PTN/SNBT, kecocokan jurusan berdasarkan keunggulan sub-tes, strategi belajar, maupun analisis data).\n"
-            f"- Jika pengguna menanyakan rekomendasi kampus/jurusan yang cocok, analisis berdasarkan kekuatan sub-tes dan tren skor aktual dalam dataset, lalu berikan opsi realistis (pilihan ketat, rasional, dan aman) beserta catatan bahwa ambang skor SNBT bersifat estimasi.\n"
-            f"- Jika pertanyaan menyangkut perhitungan, peringkat, atau perbandingan spesifik antar siswa/TO, hitung langsung dari dataset mentah yang tersedia.\n"
+            f"- Jika pengguna menanyakan peluang lolos PTN tertentu (misalnya UI, ITB, UGM, IPB, dll.) atau rekomendasi kampus/jurusan, evaluasi seluruh siswa atau siswa terpilih berdasarkan rata-rata skor, tren kenaikan, dan keunggulan sub-tes aktual dalam dataset, lalu kelompokkan ke dalam tingkat peluang (peluang kuat, kompetitif/rasional, dan butuh akselerasi) beserta catatan bahwa ambang skor SNBT bersifat estimasi.\n"
             f"- Gunakan bahasa Indonesia yang natural, tajam, dan terstruktur rapi (Markdown), tanpa basa-basi pembuka."
         ).strip()
     else:
@@ -3260,6 +3291,7 @@ def generate_analisis_gemini(
     daftar_aktif, _ = get_daftar_model_gemini_tersedia()
     kandidat_awal = (
         ([model_name.strip()] if model_name and model_name.strip() else [])
+        + ["gemini-flash-latest", "gemini-4-hydrogen", "gemini-4-neon", "gemini-pro-latest"]
         + daftar_aktif
         + GEMINI_MODEL_OPTIONS
     )
@@ -3268,36 +3300,51 @@ def generate_analisis_gemini(
         if m and m not in kandidat_unik:
             kandidat_unik.append(m)
 
+    # Batasi maksimal 6 kandidat terbaik agar waktu tunggu tetap responsif jika semua server padat
+    kandidat_eksekusi = kandidat_unik[:6]
+
     last_err = ""
-    konfigurasi_client = [
-        ("default", lambda: genai.Client(api_key=api_key)),
-        ("v1beta", lambda: genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})),
-    ]
+    model_dicoba: list[str] = []
 
-    for _, buat_client in konfigurasi_client:
-        try:
-            client = buat_client()
-        except Exception as e_cli:
-            last_err = str(e_cli)
-            continue
+    try:
+        client = genai.Client(api_key=api_key)
+    except Exception as e_cli:
+        return None, f"Gagal menginisialisasi klien Gemini API: {e_cli}", None
 
-        ada_error_non_404 = False
-        for m_try in kandidat_unik:
+    for idx_m, m_try in enumerate(kandidat_eksekusi):
+        model_dicoba.append(m_try)
+        # Model pilihan utama dicoba 2x dengan jeda singkat; model cadangan dicoba 1x per model
+        max_attempts = 2 if idx_m == 0 else 1
+
+        for attempt in range(max_attempts):
             try:
                 response = client.models.generate_content(model=m_try, contents=prompt)
                 if response and response.text:
-                    return response.text, None
+                    return response.text, None, m_try
             except Exception as err_m:
                 last_err = str(err_m)
-                if "NOT_FOUND" in last_err or "404" in last_err or "not supported" in last_err:
+                if _is_fatal_auth_error(last_err):
+                    return None, f"Autentikasi / Kunci API Gemini bermasalah: {last_err}", None
+
+                if attempt + 1 < max_attempts and _is_transient_or_fallback_error(last_err):
+                    time.sleep(1.5)
                     continue
-                ada_error_non_404 = True
-                break
 
-        if ada_error_non_404:
-            break
+                if _is_transient_or_fallback_error(last_err):
+                    # Lanjut ke model cadangan berikutnya!
+                    break
 
-    return None, f"Gagal terhubung ke Gemini API: {last_err}"
+                return None, f"Gagal terhubung ke Gemini API ({m_try}): {last_err}", None
+
+    if "503" in last_err or "UNAVAILABLE" in last_err.upper() or "HIGH DEMAND" in last_err.upper():
+        return (
+            None,
+            f"Server Gemini API sedang mengalami lonjakan permintaan tinggi (`503 High Demand`) di semua model cadangan "
+            f"({', '.join(model_dicoba)}). Ini gangguan sementara di sisi server Google — silakan klik ulang tombol dalam 10–30 detik.",
+            None,
+        )
+
+    return None, f"Gagal terhubung ke Gemini API setelah mencoba {', '.join(model_dicoba)}: {last_err}", None
 
 
 # ==============================================================================
@@ -3945,19 +3992,20 @@ def render_dashboard_page() -> None:
         with st.container(border=True):
             st.markdown("#### 🤖 Asisten Cerdas & Konsultan UTBK (Gemini AI)")
             st.caption(
-                "Tanyakan apa saja secara bebas (rekomendasi kampus & jurusan PTN yang cocok, analisis tren siswa, simulasi skor), "
-                "atau **kosongkan kolom pertanyaan** untuk membuat laporan evaluasi lengkap 4 bagian."
+                "Tanyakan apa saja secara bebas (peluang lolos PTN, rekomendasi jurusan, analisis tren siswa, simulasi skor), "
+                "atau **kosongkan kolom pertanyaan** untuk membuat laporan evaluasi lengkap 4 bagian. "
+                "Jika model pilihan sedang sibuk (`503`), sistem otomatis berpindah ke model cadangan."
             )
 
             ai_c1, ai_c2 = st.columns([2.4, 1.0])
             with ai_c1:
                 catatan_ai = st.text_input(
                     "Tanya Apa Saja / Fokus Analisis (Kosongkan = Laporan Evaluasi Lengkap)",
-                    placeholder="Contoh: Kampus dan jurusan PTN mana yang paling cocok dengan pola nilai ini?",
+                    placeholder="Contoh: Siapa saja yang berpeluang lolos UI dan jurusan apa yang cocok?",
                 )
             with ai_c2:
                 opsi_model_ai, _ = get_daftar_model_gemini_tersedia()
-                model_ai = st.selectbox("Model Gemini", opsi_model_ai, key="sel_model_ai_dash")
+                model_ai = st.selectbox("Model Gemini Utama", opsi_model_ai, key="sel_model_ai_dash")
 
             btn_col1, btn_col2 = st.columns([1.4, 1.0])
             with btn_col1:
@@ -3975,11 +4023,12 @@ def render_dashboard_page() -> None:
                         st.session_state["hasil_analisis_ai"] = ""
                         st.session_state["hasil_qa_kustom_ai"] = ""
                         st.session_state["pertanyaan_qa_kustom_ai"] = ""
+                        st.session_state["ai_used_model"] = ""
                         st.session_state["ai_is_formal"] = False
                         st.rerun()
 
             if klik_gen_ai:
-                with st.spinner("Sedang menganalisis data & menyusun jawaban dengan Gemini AI..."):
+                with st.spinner("Sedang menganalisis data & menghubungkan ke Gemini AI (dengan auto-fallback)..."):
                     ringkasan_stat = ringkas_data_untuk_gemini(
                         filtered_df=filtered_df,
                         utbk_labels=UTBK_LABELS,
@@ -3987,7 +4036,7 @@ def render_dashboard_page() -> None:
                         sel_kategori=sel_kategori,
                         target_skor=target_skor,
                     )
-                    teks_ai, err_ai = generate_analisis_gemini(
+                    teks_ai, err_ai, used_model = generate_analisis_gemini(
                         ringkasan_statistik=ringkasan_stat,
                         sel_siswa=sel_siswa,
                         target_skor=target_skor,
@@ -3999,6 +4048,7 @@ def render_dashboard_page() -> None:
                         st.error(f"❌ {err_ai}")
                     elif teks_ai:
                         st.session_state["hasil_analisis_ai"] = teks_ai
+                        st.session_state["ai_used_model"] = used_model or model_ai
                         if catatan_ai.strip():
                             st.session_state["ai_is_formal"] = False
                             st.session_state["pertanyaan_qa_kustom_ai"] = catatan_ai.strip()
@@ -4007,17 +4057,25 @@ def render_dashboard_page() -> None:
                             st.session_state["ai_is_formal"] = True
                             st.session_state["hasil_qa_kustom_ai"] = ""
                             st.session_state["pertanyaan_qa_kustom_ai"] = ""
-                        st.success("✅ Jawaban Gemini AI siap!")
+
+                        if used_model and used_model != model_ai:
+                            st.success(
+                                f"✅ Jawaban siap! (Otomatis menggunakan **`{used_model}`** karena **`{model_ai}`** sedang padat)"
+                            )
+                        else:
+                            st.success(f"✅ Jawaban Gemini AI siap! (Model: **`{used_model or model_ai}`**)")
 
             hasil_ai_tersimpan = st.session_state.get("hasil_analisis_ai", "")
             if hasil_ai_tersimpan:
                 st.divider()
+                if st.session_state.get("ai_used_model"):
+                    st.caption(f"⚙️ Dijawab oleh model: `{st.session_state['ai_used_model']}`")
                 if st.session_state.get("pertanyaan_qa_kustom_ai"):
                     st.markdown(f"**💬 Pertanyaan:** *{st.session_state['pertanyaan_qa_kustom_ai']}*")
                 st.markdown(hasil_ai_tersimpan)
             else:
                 st.info(
-                    "💡 Ketik pertanyaan bebas di atas (misalnya soal rekomendasi kampus/jurusan PTN atau analisis siswa tertentu), "
+                    "💡 Ketik pertanyaan bebas di atas (misalnya soal peluang lolos kampus/jurusan PTN atau analisis siswa tertentu), "
                     "atau langsung klik tombol untuk laporan evaluasi menyeluruh."
                 )
 
@@ -4116,7 +4174,7 @@ def render_dashboard_page() -> None:
                             sel_kategori=sel_kategori,
                             target_skor=target_skor,
                         )
-                        gen_txt, err_auto = generate_analisis_gemini(
+                        gen_txt, err_auto, _ = generate_analisis_gemini(
                             ringkasan_statistik=ringkasan_auto,
                             sel_siswa=sel_siswa,
                             target_skor=target_skor,
