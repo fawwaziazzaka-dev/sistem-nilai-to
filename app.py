@@ -1279,7 +1279,7 @@ def jalankan_sinkronisasi_link(force: bool = False) -> dict:
             return {"ok": False, "msg": msg_err}
 
         raw_bytes = resp.content
-        new_hash = hashlib.sha256(b"v3_8subtests_lbi1_lbi2:" + raw_bytes).hexdigest()
+        new_hash = hashlib.sha256(b"v4_unified_8sub_pie:" + raw_bytes).hexdigest()
         old_hash = get_setting("gsheet_last_hash", "")
         now_str = datetime.now().strftime("%d-%m-%Y %H:%M:%S")
         set_setting("gsheet_last_sync_time", now_str)
@@ -1312,7 +1312,7 @@ def jalankan_sinkronisasi_link(force: bool = False) -> dict:
         return {"ok": False, "msg": msg_ex}
 
 # ==============================================================================
-# 6. HELPER VISUALISASI PLOTLY & TABEL HTML TANPA GARIS (8 SUB-TES)
+# 6. HELPER VISUALISASI PLOTLY, PIE CHART & TABEL HTML TANPA GARIS (8 SUB-TES)
 # ==============================================================================
 def render_tabel_tanpa_garis(
     df: pd.DataFrame,
@@ -1660,23 +1660,55 @@ def buat_grafik_distribusi_kategori(df: pd.DataFrame) -> go.Figure:
     kat_series = df["total_utbk"].apply(kategorikan_skor)
     counts = kat_series.value_counts().reindex(URUTAN_KATEGORI, fill_value=0).reset_index()
     counts.columns = ["Kategori", "Jumlah"]
-    fig = px.bar(
-        counts,
-        x="Kategori",
-        y="Jumlah",
-        text="Jumlah",
-        color="Kategori",
-        color_discrete_map=WARNA_KATEGORI,
+    counts = counts[counts["Jumlah"] > 0].reset_index(drop=True)
+
+    colors = [WARNA_KATEGORI.get(k, "#0284C7") for k in counts["Kategori"]]
+    fig = go.Figure(
+        data=[
+            go.Pie(
+                labels=counts["Kategori"],
+                values=counts["Jumlah"],
+                hole=0.38,
+                marker=dict(colors=colors, line=dict(color="#FFFFFF", width=2)),
+                textinfo="label+percent",
+                textposition="inside",
+                insidetextorientation="radial",
+                hovertemplate="<b>Rentang %{label}</b><br>Jumlah: %{value} record (%{percent})<extra></extra>",
+            )
+        ]
     )
-    fig.update_traces(textposition="outside")
     fig.update_layout(
-        height=340,
-        showlegend=False,
-        margin=dict(l=20, r=20, t=25, b=20),
+        height=350,
+        margin=dict(l=15, r=15, t=20, b=35),
         paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="#FFFFFF",
-        yaxis=dict(title="Jumlah Record TO", gridcolor="#E2E8F0"),
-        xaxis=dict(title="Rentang Skor Komposit"),
+        showlegend=True,
+        legend=dict(orientation="h", yanchor="top", y=-0.05, xanchor="center", x=0.5, font=dict(size=11)),
+    )
+    return fig
+
+
+def buat_grafik_pie_subtes(df: pd.DataFrame) -> go.Figure:
+    labels = [lbl.split("(")[-1].replace(")", "") if "(" in lbl else lbl for lbl in UTBK_LABELS.values()]
+    values = [round(float(df[c].mean()), 2) for c in SUB_UTBK_COLS]
+    fig = go.Figure(
+        data=[
+            go.Pie(
+                labels=labels,
+                values=values,
+                hole=0.38,
+                marker=dict(colors=PALET_GARIS_HARMONIS, line=dict(color="#FFFFFF", width=2)),
+                textinfo="label+percent",
+                textposition="inside",
+                hovertemplate="<b>%{label}</b><br>Rata-rata Skor: %{value:.2f} (%{percent})<extra></extra>",
+            )
+        ]
+    )
+    fig.update_layout(
+        height=350,
+        margin=dict(l=15, r=15, t=20, b=35),
+        paper_bgcolor="rgba(0,0,0,0)",
+        showlegend=True,
+        legend=dict(orientation="h", yanchor="top", y=-0.05, xanchor="center", x=0.5, font=dict(size=11)),
     )
     return fig
 
@@ -1731,7 +1763,6 @@ def _buat_chart_png_pdf(df: pd.DataFrame, target_skor: float) -> bytes:
     fig, axes = plt.subplots(1, 2, figsize=(10.5, 3.8), dpi=150)
     urutan_to = urutkan_seri_to(df)
 
-    # Panel Kiri: Tren Komposit Antar TO
     ax1 = axes[0]
     grp = df.groupby("nama_to", as_index=False)["total_utbk"].mean()
     grp["nama_to"] = pd.Categorical(grp["nama_to"], categories=urutan_to, ordered=True)
@@ -1747,7 +1778,6 @@ def _buat_chart_png_pdf(df: pd.DataFrame, target_skor: float) -> bytes:
     ax1.legend(fontsize=8)
     ax1.tick_params(axis="x", rotation=20, labelsize=8)
 
-    # Panel Kanan: Rata-rata 8 Sub-tes
     ax2 = axes[1]
     short_names = [lbl.split("(")[-1].replace(")", "") for lbl in UTBK_LABELS.values()]
     sub_means = [round(float(df[c].mean()), 1) for c in SUB_UTBK_COLS]
@@ -1779,7 +1809,6 @@ def generate_laporan_utbk_pdf(
     pdf.set_auto_page_break(auto=True, margin=16)
     pdf.add_page()
 
-    # Info Subjek
     pdf.set_text_color(15, 23, 42)
     pdf.set_font("Helvetica", "B", 11)
     pdf.cell(0, 7, _sanitasi_teks_pdf(f"Subjek Laporan: {sel_siswa} | Kategori: {sel_kategori}"), ln=1)
@@ -1795,7 +1824,6 @@ def generate_laporan_utbk_pdf(
     )
     pdf.ln(3)
 
-    # Ringkasan KPI
     mean_tot = float(filtered_df["total_utbk"].mean())
     max_tot = float(filtered_df["total_utbk"].max())
     min_tot = float(filtered_df["total_utbk"].min())
@@ -1825,13 +1853,11 @@ def generate_laporan_utbk_pdf(
         pdf.cell(w_box - 4, 7, k_val, ln=1)
     pdf.set_y(y_box + 20)
 
-    # Sisipkan Grafik
     chart_bytes = _buat_chart_png_pdf(filtered_df, target_skor)
     chart_stream = io.BytesIO(chart_bytes)
     pdf.image(chart_stream, x=12, w=186)
     pdf.ln(4)
 
-    # Tabel Performa 8 Sub-tes
     pdf.set_font("Helvetica", "B", 10.5)
     pdf.set_text_color(15, 23, 42)
     pdf.cell(0, 7, "Rincian Rata-rata 8 Komponen Sub-tes UTBK", ln=1)
@@ -1878,8 +1904,11 @@ def generate_laporan_utbk_pdf(
 
 
 # ==============================================================================
-# 8. INTEGRASI GEMINI AI: MEMORI DATA CACHE + FAST FIRST-WINS 3-API RACING
+# 8. INTEGRASI GEMINI AI: 5 MODEL PARALEL (1 TERCEPAT + 1 MENDALAM + 3 PEMBANDING)
 # ==============================================================================
+MAX_PARALLEL_MODELS = 5
+
+
 def _prioritas_urut_model(nama_model: str) -> tuple:
     low = nama_model.lower()
     if "flash-lite" in low or ("flash" in low and "lite" in low):
@@ -2106,21 +2135,34 @@ def _bangun_prompt_gemini(
     target_skor: float,
     catatan_tambahan: str = "",
     paksa_laporan_formal: bool = False,
+    mode_analisis: str = "fast",
 ) -> tuple[str, bool]:
     pertanyaan_user = "" if paksa_laporan_formal else catatan_tambahan.strip()
+    is_deep = mode_analisis == "deep"
 
     if pertanyaan_user:
         subjek_konteks = (
             f"siswa **{sel_siswa}**" if sel_siswa != "Semua Siswa" else "kelompok/kelas di dashboard"
         )
-        prompt = (
-            f"Anda adalah Analis Data UTBK SNBT & Konsultan Akademik pada Dashboard Evaluasi UTBK ({subjek_konteks}, target **{target_skor:g}**, 8 komponen sub-tes termasuk LBI 1 & LBI 2).\n"
-            f"Pertanyaan Pengguna: \"{pertanyaan_user}\"\n\n"
-            f"Dataset Aktual:\n{ringkasan_statistik}\n\n"
-            f"Aturan Jawaban:\n"
-            f"- Jawab langsung ke inti pertanyaan secara akurat, ringkas, dan terstruktur (Markdown) tanpa basa-basi.\n"
-            f"- Gunakan angka dan nama persis dari dataset di atas."
-        ).strip()
+        if is_deep:
+            prompt = (
+                f"Anda adalah Kepala Analis Psikometri UTBK SNBT & Konsultan Strategi Penerimaan PTN ({subjek_konteks}, target **{target_skor:g}**, 8 sub-tes: PU, PK, PPU, PBM, LBI 1, LBI 2, LBE, PM).\n"
+                f"Pertanyaan Pengguna: \"{pertanyaan_user}\"\n\n"
+                f"Dataset Aktual:\n{ringkasan_statistik}\n\n"
+                f"Instruksi Analisis Mendalam:\n"
+                f"- Bedah pertanyaan secara komprehensif, mendalam, dan berbasis bukti angka eksak dari dataset.\n"
+                f"- Sertakan analisis pola antar seri TO, korelasi kekuatan/kelemahan lintas 8 sub-tes (termasuk perbandingan LBI 1 vs LBI 2 serta kuantitatif PK/PM), identifikasi anomali/fluktuasi, simulasi skenario poin menuju {target_skor:g}, dan rekomendasi taktis terukur.\n"
+                f"- Gunakan struktur Markdown yang rapi dengan sub-poin jelas tanpa basa-basi pembuka."
+            ).strip()
+        else:
+            prompt = (
+                f"Anda adalah Analis Data UTBK SNBT pada Dashboard Evaluasi UTBK ({subjek_konteks}, target **{target_skor:g}**, 8 komponen sub-tes termasuk LBI 1 & LBI 2).\n"
+                f"Pertanyaan Pengguna: \"{pertanyaan_user}\"\n\n"
+                f"Dataset Aktual:\n{ringkasan_statistik}\n\n"
+                f"Aturan Jawaban:\n"
+                f"- Jawab langsung ke inti pertanyaan secara akurat, ringkas, dan terstruktur (Markdown) tanpa basa-basi.\n"
+                f"- Gunakan angka dan nama persis dari dataset di atas."
+            ).strip()
         return prompt, False
 
     gaya_bahasa = (
@@ -2128,26 +2170,38 @@ def _bangun_prompt_gemini(
         if sel_siswa != "Semua Siswa"
         else "Evaluasi kelas/kelompok untuk pengajar."
     )
-    prompt = (
-        f"Anda adalah Analis Data UTBK SNBT (8 komponen sub-tes: PU, PK, PPU, PBM, LBI 1, LBI 2, LBE, PM). {gaya_bahasa}\n\n"
-        f"Dataset Aktual:\n{ringkasan_statistik}\n\n"
-        f"Susun laporan ringkas & tajam (Markdown) berisi:\n"
-        f"1. **Ringkasan & Status Target ({target_skor:g})**\n"
-        f"2. **Sub-tes Terkuat & Terlemah (dari 8 komponen)**\n"
-        f"3. **Simulasi Kenaikan Poin ke {target_skor:g}**\n"
-        f"4. **3 Langkah Aksi 2 Minggu ke Depan**"
-    ).strip()
+    if is_deep:
+        prompt = (
+            f"Anda adalah Kepala Analis Psikometri UTBK SNBT & Konsultan Akademik Senior (8 komponen sub-tes: PU, PK, PPU, PBM, LBI 1, LBI 2, LBE, PM). {gaya_bahasa}\n\n"
+            f"Dataset Aktual:\n{ringkasan_statistik}\n\n"
+            f"Susun **Laporan Analisis Mendalam** (Markdown) dengan struktur komprehensif berikut:\n"
+            f"1. **Audit Posisi & Stabilitas Skor Terhadap Target ({target_skor:g})**: Analisis gap absolut, tren kenaikan/penurunan antar TO, serta tingkat konsistensi skor.\n"
+            f"2. **Diagnostik Mendalam 8 Komponen Sub-tes**: Bedah klaster Kuantitatif (PK, PM), Penalaran & Bacaan (PU, PPU, PBM), dan Literasi Bahasa (LBI 1, LBI 2, LBE)—identifikasi penopang utama dan penghambat terbesar.\n"
+            f"3. **Matriks Simulasi Pengejaran Target {target_skor:g}**: Hitung alokasi kenaikan poin per sub-tes yang paling realistis beserta bobot prioritas pengerjaan.\n"
+            f"4. **Peta Jalan Strategi Belajar 4 Minggu & Mitigasi Risiko**: Langkah taktis terukur, manajemen waktu sub-tes, dan indikator evaluasi TO berikutnya."
+        ).strip()
+    else:
+        prompt = (
+            f"Anda adalah Analis Data UTBK SNBT (8 komponen sub-tes: PU, PK, PPU, PBM, LBI 1, LBI 2, LBE, PM). {gaya_bahasa}\n\n"
+            f"Dataset Aktual:\n{ringkasan_statistik}\n\n"
+            f"Susun laporan ringkas & tajam (Markdown) berisi:\n"
+            f"1. **Ringkasan & Status Target ({target_skor:g})**\n"
+            f"2. **Sub-tes Terkuat & Terlemah (dari 8 komponen)**\n"
+            f"3. **Simulasi Kenaikan Poin ke {target_skor:g}**\n"
+            f"4. **3 Langkah Aksi 2 Minggu ke Depan**"
+        ).strip()
     return prompt, True
 
 
 def _eksekusi_satu_worker_api(
     worker_idx: int,
+    slot_type: str,
     slot_label: str,
     api_key: str,
     kandidat_model_worker: list[str],
     prompt: str,
 ) -> dict:
-    """Menjalankan 1 jalur API dengan thinking_budget=0 agar respons super cepat (~1.5-3 detik)."""
+    """Menjalankan 1 jalur model paralel sesuai perannya (fast / deep / compare)."""
     t_mulai = time.perf_counter()
     log_err: list[str] = []
     last_err = ""
@@ -2160,6 +2214,7 @@ def _eksekusi_satu_worker_api(
         return {
             "ok": False,
             "worker_idx": worker_idx,
+            "slot_type": slot_type,
             "slot_label": slot_label,
             "error": f"Gagal inisialisasi klien: {e_cli}",
             "elapsed_sec": round(time.perf_counter() - t_mulai, 2),
@@ -2169,31 +2224,57 @@ def _eksekusi_satu_worker_api(
         low_m = m_try.lower()
         prompt_kirim = prompt[:36000] if low_m.startswith("gemma-") else prompt
 
-        if "gemma" in low_m:
-            cfg_fast = types.GenerateContentConfig(temperature=0.4, max_output_tokens=1400)
-        elif "pro" in low_m:
-            cfg_fast = types.GenerateContentConfig(
-                temperature=0.4,
-                max_output_tokens=1400,
-                thinking_config=types.ThinkingConfig(thinking_budget=128),
-            )
+        if slot_type == "deep":
+            if "gemma" in low_m:
+                cfg_run = types.GenerateContentConfig(temperature=0.35, max_output_tokens=2600)
+            else:
+                cfg_run = types.GenerateContentConfig(
+                    temperature=0.35,
+                    max_output_tokens=2800,
+                    thinking_config=types.ThinkingConfig(thinking_budget=2048),
+                )
+        elif slot_type == "fast":
+            if "gemma" in low_m:
+                cfg_run = types.GenerateContentConfig(temperature=0.3, max_output_tokens=1100)
+            elif "pro" in low_m:
+                cfg_run = types.GenerateContentConfig(
+                    temperature=0.3,
+                    max_output_tokens=1100,
+                    thinking_config=types.ThinkingConfig(thinking_budget=128),
+                )
+            else:
+                cfg_run = types.GenerateContentConfig(
+                    temperature=0.3,
+                    max_output_tokens=1100,
+                    thinking_config=types.ThinkingConfig(thinking_budget=0),
+                )
         else:
-            cfg_fast = types.GenerateContentConfig(
-                temperature=0.4,
-                max_output_tokens=1400,
-                thinking_config=types.ThinkingConfig(thinking_budget=0),
-            )
+            if "gemma" in low_m:
+                cfg_run = types.GenerateContentConfig(temperature=0.45, max_output_tokens=1500)
+            elif "pro" in low_m:
+                cfg_run = types.GenerateContentConfig(
+                    temperature=0.45,
+                    max_output_tokens=1500,
+                    thinking_config=types.ThinkingConfig(thinking_budget=256),
+                )
+            else:
+                cfg_run = types.GenerateContentConfig(
+                    temperature=0.45,
+                    max_output_tokens=1500,
+                    thinking_config=types.ThinkingConfig(thinking_budget=0),
+                )
 
         for cli in clients_to_try:
             try:
                 response = cli.models.generate_content(
-                    model=m_try, contents=prompt_kirim, config=cfg_fast
+                    model=m_try, contents=prompt_kirim, config=cfg_run
                 )
                 if response and response.text:
                     durasi = round(time.perf_counter() - t_mulai, 2)
                     return {
                         "ok": True,
                         "worker_idx": worker_idx,
+                        "slot_type": slot_type,
                         "slot_label": slot_label,
                         "model": m_try,
                         "text": response.text.strip(),
@@ -2205,13 +2286,15 @@ def _eksekusi_satu_worker_api(
                     return {
                         "ok": False,
                         "worker_idx": worker_idx,
+                        "slot_type": slot_type,
                         "slot_label": slot_label,
                         "error": f"Autentikasi bermasalah: {last_err}",
                         "elapsed_sec": round(time.perf_counter() - t_mulai, 2),
                     }
                 if "thinking" in last_err.lower() or "budget" in last_err.lower():
                     try:
-                        cfg_plain = types.GenerateContentConfig(temperature=0.4, max_output_tokens=1400)
+                        max_tok_fb = 2600 if slot_type == "deep" else 1400
+                        cfg_plain = types.GenerateContentConfig(temperature=0.4, max_output_tokens=max_tok_fb)
                         response = cli.models.generate_content(
                             model=m_try, contents=prompt_kirim, config=cfg_plain
                         )
@@ -2220,6 +2303,7 @@ def _eksekusi_satu_worker_api(
                             return {
                                 "ok": True,
                                 "worker_idx": worker_idx,
+                                "slot_type": slot_type,
                                 "slot_label": slot_label,
                                 "model": m_try,
                                 "text": response.text.strip(),
@@ -2238,6 +2322,7 @@ def _eksekusi_satu_worker_api(
         return {
             "ok": False,
             "worker_idx": worker_idx,
+            "slot_type": slot_type,
             "slot_label": slot_label,
             "error": f"{m_try}: {last_err}",
             "elapsed_sec": round(time.perf_counter() - t_mulai, 2),
@@ -2247,6 +2332,7 @@ def _eksekusi_satu_worker_api(
     return {
         "ok": False,
         "worker_idx": worker_idx,
+        "slot_type": slot_type,
         "slot_label": slot_label,
         "error": f"Gagal menemukan model aktif ({ringkas})",
         "elapsed_sec": round(time.perf_counter() - t_mulai, 2),
@@ -2265,10 +2351,10 @@ def generate_analisis_gemini_parallel(
     bypass_cache: bool = False,
 ) -> dict:
     """
-    1. Cek Memori Data (RAM + SQLite) -> instan < 0.01s.
-    2. Jalankan 3 jalur paralel dengan FIRST_COMPLETED: begitu jalur tercepat selesai (~1.5-3s),
-       langsung tampilkan ke layar tanpa menunggu jalur lambat! Jalur lain tetap disimpan otomatis
-       ke memori sebagai jawaban alternatif saat selesai.
+    Menjalankan 5 jalur model sekaligus secara paralel:
+    - Jalur #1 (fast): Jawaban Tercepat (thinking_budget=0)
+    - Jalur #2 (deep): Analisis Mendalam (deep reasoning + prompt komprehensif)
+    - Jalur #3, #4, #5 (compare_1..3): 3 model berbeda untuk slide perbandingan di samping
     """
     t0_total = time.perf_counter()
     pertanyaan_bersih = "" if paksa_laporan_formal else catatan_tambahan.strip()
@@ -2276,7 +2362,7 @@ def generate_analisis_gemini_parallel(
 
     data_fp = buat_fingerprint_dataset(filtered_df)
     cache_key = buat_cache_key_ai(
-        data_fp=data_fp,
+        data_fp=data_fp + "_v5_5models",
         sel_siswa=sel_siswa,
         sel_kategori=sel_kategori,
         target_skor=target_skor,
@@ -2316,88 +2402,125 @@ def generate_analisis_gemini_parallel(
         sel_kategori=sel_kategori,
         target_skor=target_skor,
     )
-    prompt, is_formal = _bangun_prompt_gemini(
+    prompt_cepat, is_formal = _bangun_prompt_gemini(
         ringkasan_statistik=ringkasan_stat,
         sel_siswa=sel_siswa,
         target_skor=target_skor,
         catatan_tambahan=catatan_tambahan,
         paksa_laporan_formal=paksa_laporan_formal,
+        mode_analisis="fast",
+    )
+    prompt_mendalam, _ = _bangun_prompt_gemini(
+        ringkasan_statistik=ringkasan_stat,
+        sel_siswa=sel_siswa,
+        target_skor=target_skor,
+        catatan_tambahan=catatan_tambahan,
+        paksa_laporan_formal=paksa_laporan_formal,
+        mode_analisis="deep",
     )
 
     daftar_aktif, _ = get_daftar_model_gemini_tersedia()
-    model_cepat = [m for m in daftar_aktif if "pro" not in m.lower()] or daftar_aktif
-    pool_model: list[str] = []
-    for m in ([model_name.strip()] if model_name and model_name.strip() else []) + model_cepat + GEMINI_MODEL_OPTIONS:
-        if m and m.lower() not in MODEL_KUOTA_NOL and m not in pool_model:
-            pool_model.append(m)
-    if not pool_model:
-        pool_model = GEMINI_MODEL_OPTIONS.copy()
+    pool_semua: list[str] = []
+    for m in ([model_name.strip()] if model_name and model_name.strip() else []) + daftar_aktif + GEMINI_MODEL_OPTIONS:
+        if m and m.lower() not in MODEL_KUOTA_NOL and m not in pool_semua:
+            pool_semua.append(m)
+    if not pool_semua:
+        pool_semua = GEMINI_MODEL_OPTIONS.copy()
 
-    worker_tasks: list[tuple[int, str, str, list[str]]] = []
-    if len(all_keys) >= 2:
-        for idx_k, (lbl_k, val_k) in enumerate(all_keys[:MAX_PARALLEL_APIS], start=1):
-            if idx_k == 1:
-                kand_m = pool_model
-            else:
-                shift = (idx_k - 1) % len(pool_model)
-                kand_m = [pool_model[0]] + pool_model[shift:] + pool_model[1:shift]
-            worker_tasks.append((idx_k, lbl_k, val_k, kand_m))
-    else:
-        lbl_single, val_single = all_keys[0]
-        jumlah_jalur = min(MAX_PARALLEL_APIS, max(1, len(pool_model)))
-        for idx_w in range(jumlah_jalur):
-            m_utama_w = pool_model[idx_w]
-            sisa_m = [m for m in pool_model if m != m_utama_w]
-            kand_m = [m_utama_w] + sisa_m
-            worker_tasks.append((idx_w + 1, f"{lbl_single} • Jalur #{idx_w + 1}", val_single, kand_m))
+    model_cepat_pool = [m for m in pool_semua if "pro" not in m.lower()] or pool_semua
+    model_pro_pool = [m for m in pool_semua if "pro" in m.lower()]
+    model_deep_pool = model_pro_pool + [m for m in pool_semua if m not in model_pro_pool]
 
-    sukses_terurut: list[dict] = []
-    gagal_list: list[dict] = []
-    subjek_simpan = (
-        f"{sel_siswa} ({sel_kategori})" if sel_siswa != "Semua Siswa" else f"Semua Siswa ({sel_kategori})"
-    )
+    # Susun 5 jalur kerja paralel dengan model utama yang bervariasi
+    def _ambil_key_ke(i: int) -> tuple[str, str]:
+        lbl_k, val_k = all_keys[i % len(all_keys)]
+        return lbl_k, val_k
 
-    executor = ThreadPoolExecutor(max_workers=len(worker_tasks))
-    pending = {
-        executor.submit(
-            _eksekusi_satu_worker_api,
-            w_idx,
-            w_lbl,
-            w_key,
-            w_models,
-            prompt,
+    # 1. Jalur Tercepat
+    k_lbl_1, k_val_1 = _ambil_key_ke(0)
+    m_fast_list = model_cepat_pool
+
+    # 2. Jalur Analisis Mendalam
+    k_lbl_2, k_val_2 = _ambil_key_ke(1)
+    m_deep_list = model_deep_pool
+
+    # 3-5. Tiga Jalur Pembanding (rotasi model berbeda agar perbandingan kaya)
+    compare_specs: list[tuple[int, str, str, str, list[str]]] = []
+    for c_idx in range(3):
+        w_num = c_idx + 3
+        k_lbl_c, k_val_c = _ambil_key_ke(c_idx + 2)
+        shift = (c_idx + 1) % len(pool_semua)
+        m_comp_list = pool_semua[shift:] + pool_semua[:shift]
+        compare_specs.append(
+            (w_num, f"compare_{c_idx + 1}", f"Pembanding #{c_idx + 1} ({k_lbl_c})", k_val_c, m_comp_list)
         )
-        for (w_idx, w_lbl, w_key, w_models) in worker_tasks
-    }
 
-    while pending and not sukses_terurut:
-        done, pending = wait(pending, return_when=FIRST_COMPLETED)
-        for fut in done:
-            res = fut.result()
-            if res.get("ok"):
-                res["rank"] = len(sukses_terurut) + 1
-                sukses_terurut.append(res)
-            else:
-                gagal_list.append(res)
+    worker_jobs = [
+        (1, "fast", f"⚡ Tercepat ({k_lbl_1})", k_val_1, m_fast_list, prompt_cepat),
+        (2, "deep", f"🧠 Analisis Mendalam ({k_lbl_2})", k_val_2, m_deep_list, prompt_mendalam),
+        *[
+            (w_i, s_t, s_l, k_v, m_l, prompt_cepat)
+            for (w_i, s_t, s_l, k_v, m_l) in compare_specs
+        ],
+    ]
 
-    if pending and sukses_terurut:
-        done_extra, pending = wait(pending, timeout=0.25)
-        for fut in done_extra:
-            res = fut.result()
-            if res.get("ok"):
-                res["rank"] = len(sukses_terurut) + 1
-                sukses_terurut.append(res)
+    hasil_sukses: list[dict] = []
+    gagal_list: list[dict] = []
 
-    if not sukses_terurut:
-        executor.shutdown(wait=False)
+    with ThreadPoolExecutor(max_workers=MAX_PARALLEL_MODELS) as executor:
+        futures = [
+            executor.submit(
+                _eksekusi_satu_worker_api,
+                w_idx,
+                s_type,
+                s_lbl,
+                k_val,
+                m_list,
+                p_txt,
+            )
+            for (w_idx, s_type, s_lbl, k_val, m_list, p_txt) in worker_jobs
+        ]
+        for fut in as_completed(futures, timeout=45):
+            try:
+                res = fut.result()
+                if res.get("ok"):
+                    hasil_sukses.append(res)
+                else:
+                    gagal_list.append(res)
+            except Exception as e_fut:
+                gagal_list.append({"slot_label": "Worker", "error": str(e_fut)})
+
+    if not hasil_sukses:
         err_msgs = "; ".join(f"[{g['slot_label']}] {g['error']}" for g in gagal_list)
         return {
             "ok": False,
             "from_cache": False,
-            "error": f"Seluruh {len(worker_tasks)} jalur API paralel gagal merespons: {err_msgs}",
+            "error": f"Seluruh {len(worker_jobs)} model paralel gagal merespons: {err_msgs}",
             "responses": [],
         }
 
+    # Urutkan konsisten: fast -> deep -> compare_1 -> compare_2 -> compare_3
+    urutan_slot = {"fast": 0, "deep": 1, "compare_1": 2, "compare_2": 3, "compare_3": 4}
+    hasil_sukses.sort(key=lambda x: (urutan_slot.get(x.get("slot_type", ""), 9), x.get("elapsed_sec", 99.0)))
+
+    # Pastikan selalu ada slot 'fast' dan 'deep' bahkan jika worker aslinya gagal (fallback dari hasil tercepat/terpanjang)
+    ada_fast = any(r.get("slot_type") == "fast" for r in hasil_sukses)
+    if not ada_fast and hasil_sukses:
+        tercepat_fb = min(hasil_sukses, key=lambda x: x.get("elapsed_sec", 99.0))
+        tercepat_fb["slot_type"] = "fast"
+
+    ada_deep = any(r.get("slot_type") == "deep" for r in hasil_sukses)
+    if not ada_deep and len(hasil_sukses) >= 2:
+        kandidat_non_fast = [r for r in hasil_sukses if r.get("slot_type") != "fast"]
+        terpanjang_fb = max(kandidat_non_fast, key=lambda x: len(x.get("text", "")))
+        terpanjang_fb["slot_type"] = "deep"
+
+    for idx_r, item_r in enumerate(hasil_sukses, start=1):
+        item_r["rank"] = idx_r
+
+    subjek_simpan = (
+        f"{sel_siswa} ({sel_kategori})" if sel_siswa != "Semua Siswa" else f"Semua Siswa ({sel_kategori})"
+    )
     simpan_cache_ai(
         cache_key=cache_key,
         data_fp=data_fp,
@@ -2405,42 +2528,18 @@ def generate_analisis_gemini_parallel(
         target_skor=target_skor,
         pertanyaan=pertanyaan_bersih,
         is_formal=is_formal,
-        responses=list(sukses_terurut),
+        responses=hasil_sukses,
     )
-
-    for fut_bg in pending:
-        def _simpan_alt_background(f_done, _cur_list=sukses_terurut):
-            try:
-                r_bg = f_done.result()
-                if r_bg.get("ok"):
-                    _cur_list.append(r_bg)
-                    for i_r, item_r in enumerate(_cur_list, start=1):
-                        item_r["rank"] = i_r
-                    simpan_cache_ai(
-                        cache_key=cache_key,
-                        data_fp=data_fp,
-                        subjek=subjek_simpan,
-                        target_skor=target_skor,
-                        pertanyaan=pertanyaan_bersih,
-                        is_formal=is_formal,
-                        responses=list(_cur_list),
-                    )
-            except Exception:
-                pass
-
-        fut_bg.add_done_callback(_simpan_alt_background)
-
-    executor.shutdown(wait=False)
 
     return {
         "ok": True,
         "from_cache": False,
-        "cache_source": "live_parallel",
+        "cache_source": "live_parallel_5",
         "cache_key": cache_key,
         "created_at": datetime.now().strftime("%d-%m-%Y %H:%M:%S"),
-        "responses": sukses_terurut,
+        "responses": hasil_sukses,
         "failed_workers": gagal_list,
-        "total_workers": len(worker_tasks),
+        "total_workers": len(worker_jobs),
         "total_elapsed_sec": round(time.perf_counter() - t0_total, 2),
         "is_formal": is_formal,
         "pertanyaan": pertanyaan_bersih,
@@ -2448,7 +2547,7 @@ def generate_analisis_gemini_parallel(
     }
 
 # ==============================================================================
-# 9. RENDER HALAMAN ANTARMUKA (8 SUB-TES: LBI 1 & LBI 2)
+# 9. RENDER HALAMAN ANTARMUKA (8 SUB-TES, PIE CHART & 5-MODEL AI SLIDE)
 # ==============================================================================
 def render_sidebar(df_all: pd.DataFrame) -> str:
     with st.sidebar:
@@ -2489,7 +2588,6 @@ def render_sidebar(df_all: pd.DataFrame) -> str:
 
         st.divider()
 
-        # Info Ringkas Database & Sinkronisasi Google Sheets
         sync_aktif = get_setting("gsheet_sync_enabled", "0") == "1"
         if sync_aktif:
             last_sync = get_setting("gsheet_last_sync_time", "-")
@@ -2524,7 +2622,7 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
         <div class="dashboard-header">
             <div class="dashboard-title">📊 Dashboard Analisis & Evaluasi Nilai UTBK {pill_html}</div>
             <p class="dashboard-subtitle">
-                Pemantauan komprehensif 8 sub-tes UTBK (PU, PK, PPU, PBM, LBI 1, LBI 2, LBE, PM), proyeksi target, dan asisten AI paralel.
+                Pemantauan komprehensif 8 sub-tes UTBK (PU, PK, PPU, PBM, LBI 1, LBI 2, LBE, PM), proyeksi target, dan 5-model AI paralel.
             </p>
         </div>
         """,
@@ -2665,7 +2763,7 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
         [
             "📈 Perkembangan Antar TO",
             "⚖️ Perbandingan Antar TO & Proyeksi Target",
-            "🤖 Analisis Cerdas & Strategi Belajar (3-API Parallel + Memori)",
+            "🤖 Analisis Cerdas 5-Model AI (Cepat, Mendalam & Pembanding)",
             "📋 Data Lengkap & Ekspor PDF",
         ]
     )
@@ -2717,7 +2815,7 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
         )
 
     # --------------------------------------------------------------------------
-    # TAB 2: PERBANDINGAN ANTAR TO & PROYEKSI TARGET
+    # TAB 2: PERBANDINGAN ANTAR TO, PIE CHART & PROYEKSI TARGET
     # --------------------------------------------------------------------------
     with tab2:
         c_rad, c_bar = st.columns([1.0, 1.35])
@@ -2767,8 +2865,17 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
         st.markdown("---")
         c_dist, c_rank = st.columns([1.0, 1.3])
         with c_dist:
-            st.markdown("#### Distribusi Kategori Skor Komposit")
-            st.plotly_chart(buat_grafik_distribusi_kategori(filtered_df), use_container_width=True)
+            mode_pie = st.selectbox(
+                "Jenis Pie Chart",
+                ["Distribusi Kategori Skor Komposit", "Proporsi Kontribusi 8 Sub-tes"],
+                label_visibility="collapsed",
+            )
+            st.markdown(f"#### {mode_pie}")
+            if mode_pie == "Distribusi Kategori Skor Komposit":
+                st.plotly_chart(buat_grafik_distribusi_kategori(filtered_df), use_container_width=True)
+            else:
+                st.plotly_chart(buat_grafik_pie_subtes(filtered_df), use_container_width=True)
+
         with c_rank:
             st.markdown("#### Peringkat & Rata-rata Komposit per Siswa")
             order_map = {str(s): i for i, s in enumerate(urutan_to)}
@@ -2798,15 +2905,14 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
             )
 
     # --------------------------------------------------------------------------
-    # TAB 3: ANALISIS CERDAS & STRATEGI BELAJAR (3-API PARALLEL + MEMORI)
+    # TAB 3: ANALISIS CERDAS 5-MODEL PARALEL (1 TERCEPAT + 1 MENDALAM + 3 SLIDE)
     # --------------------------------------------------------------------------
     with tab3:
         all_keys = get_all_gemini_api_keys()
-        st.markdown("### 🤖 Asisten Cerdas UTBK (Memori Data Instan + Fast 3-API Racing)")
+        st.markdown("### 🤖 Asisten Cerdas UTBK (5 Model Paralel: Tercepat, Mendalam & 3 Slide Pembanding)")
         st.caption(
-            f"Sistem memeriksa **Memori Data (RAM & Database)** terlebih dahulu agar hasil muncul instan (<0,01 detik). "
-            f"Jika belum ada di memori, sistem memanggil **3 jalur API secara paralel bersamaan** ({len(all_keys)} API Key aktif) "
-            f"dengan mode respons cepat dan langsung menampilkan jawaban pertama yang selesai."
+            f"Menjalankan **5 jalur model AI sekaligus** ({len(all_keys)} API Key aktif) dengan penyimpanan **Memori Instan**: "
+            f"**1 Jawaban Tercepat** (ringkas), **1 Analisis Mendalam** (deep reasoning komprehensif), dan **3 Model Pembanding** di slide samping."
         )
 
         daftar_model, err_model = get_daftar_model_gemini_tersedia()
@@ -2817,18 +2923,18 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
         with col_q:
             pertanyaan_ai = st.text_input(
                 "Tanya Apa Saja / Fokus Analisis (Kosongkan = Laporan Evaluasi Lengkap)",
-                placeholder="Contoh: bandingkan LBI 1 dan LBI 2 saya, atau apa TO yang paling mudah?",
+                placeholder="Contoh: bedah perbandingan LBI 1, LBI 2, dan strategi menaikkan skor ke 750",
                 key="input_pertanyaan_ai",
             )
         with col_m:
             model_pilihan = st.selectbox("Model Gemini Prioritas", options=daftar_model, index=0)
 
-        b1, b2, _ = st.columns([1.25, 1.15, 1.2])
-        klik_cepat = b1.button("⚡ Jawab Cepat (Memori / 3 API Paralel)", type="primary", use_container_width=True)
-        klik_paksa = b2.button("🚀 Paksa Panggil 3 API Baru", use_container_width=True)
+        b1, b2, _ = st.columns([1.3, 1.2, 1.1])
+        klik_cepat = b1.button("⚡ Jalankan 5 Model AI (Memori / Paralel)", type="primary", use_container_width=True)
+        klik_paksa = b2.button("🚀 Paksa Generate 5 Model Baru", use_container_width=True)
 
         if klik_cepat or klik_paksa:
-            with st.spinner("Memproses memori & balapan 3 jalur API paralel..."):
+            with st.spinner("Menjalankan 5 model AI secara paralel (Tercepat + Analisis Mendalam + 3 Pembanding)..."):
                 hasil_ai = generate_analisis_gemini_parallel(
                     filtered_df=filtered_df,
                     utbk_labels=UTBK_LABELS,
@@ -2848,36 +2954,76 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
                 st.error(f"❌ {hasil_tampil.get('error', 'Terjadi kesalahan saat memanggil Gemini AI.')}")
             else:
                 resps = hasil_tampil.get("responses", [])
-                utama = resps[0]
                 dur_tot = hasil_tampil.get("total_elapsed_sec", 0.0)
+
                 if hasil_tampil.get("from_cache"):
                     src_lbl = "Memori RAM" if hasil_tampil.get("cache_source") == "memory_ram" else "Memori Database"
                     st.markdown(
                         f'<div class="ai-memory-badge">⚡ Instan dari {src_lbl} ({dur_tot} detik) • '
                         f'Disimpan: {html.escape(str(hasil_tampil.get("created_at", "-")))} • '
-                        f'Model: {html.escape(str(utama.get("model", "-")))}</div>',
+                        f'{len(resps)} Model Tersedia</div>',
                         unsafe_allow_html=True,
                     )
                 else:
                     st.markdown(
-                        f'<div class="ai-speed-badge">🏁 Respons Tercepat: {html.escape(str(utama.get("slot_label", "-")))} '
-                        f'({html.escape(str(utama.get("model", "-")))}) dalam {dur_tot} detik!</div>',
+                        f'<div class="ai-speed-badge">🏁 Selesai menjalankan {len(resps)}/{hasil_tampil.get("total_workers", 5)} '
+                        f'model paralel dalam {dur_tot} detik!</div>',
                         unsafe_allow_html=True,
                     )
 
-                if len(resps) == 1:
-                    st.markdown(utama.get("text", ""))
-                else:
-                    tab_labels = [
-                        f"🏆 Jawaban Utama ({r.get('model')} • {r.get('elapsed_sec')}s)"
-                        if i == 0
-                        else f"Alternatif #{i + 1} ({r.get('model')} • {r.get('elapsed_sec')}s)"
-                        for i, r in enumerate(resps)
-                    ]
-                    ai_tabs = st.tabs(tab_labels)
-                    for i, t_ai in enumerate(ai_tabs):
-                        with t_ai:
-                            st.markdown(resps[i].get("text", ""))
+                # Pisahkan slot: 1 Tercepat, 1 Analisis Mendalam, dan 3 Pembanding untuk slide samping
+                resp_fast = next((r for r in resps if r.get("slot_type") == "fast"), resps[0] if resps else None)
+                resp_deep = next(
+                    (r for r in resps if r.get("slot_type") == "deep" and r is not resp_fast),
+                    next((r for r in resps if r is not resp_fast), None),
+                )
+                resp_compares = [r for r in resps if r is not resp_fast and r is not resp_deep]
+
+                col_utama, col_slide = st.columns([1.55, 1.05], gap="medium")
+
+                # PANEL UTAMA KIRI: 1 Tercepat + 1 Analisis Mendalam
+                with col_utama:
+                    if resp_fast:
+                        with st.container(border=True):
+                            st.markdown(
+                                f"#### ⚡ 1. Jawaban Tercepat "
+                                f"<span style='font-size:0.78rem;color:#0284C7;font-weight:600;'>"
+                                f"({html.escape(str(resp_fast.get('model', '-')))} • {resp_fast.get('elapsed_sec')}s)</span>",
+                                unsafe_allow_html=True,
+                            )
+                            st.markdown(resp_fast.get("text", ""))
+
+                    if resp_deep:
+                        with st.container(border=True):
+                            st.markdown(
+                                f"#### 🧠 2. Analisis Mendalam (Deep Reasoning) "
+                                f"<span style='font-size:0.78rem;color:#059669;font-weight:600;'>"
+                                f"({html.escape(str(resp_deep.get('model', '-')))} • {resp_deep.get('elapsed_sec')}s)</span>",
+                                unsafe_allow_html=True,
+                            )
+                            st.markdown(resp_deep.get("text", ""))
+
+                # SLIDE SAMPING KANAN: 3 Jawaban Pembanding Lainnya
+                with col_slide:
+                    with st.container(border=True):
+                        st.markdown("#### 🗂️ Slide Perbandingan (3 Model Lain)")
+                        if not resp_compares:
+                            st.info("Tidak ada respons model pembanding tambahan pada sesi ini.")
+                        else:
+                            slide_titles = [
+                                f"Slide {i + 1} • {r.get('model')} ({r.get('elapsed_sec')}s)"
+                                for i, r in enumerate(resp_compares)
+                            ]
+                            slide_tabs = st.tabs(slide_titles)
+                            for i, s_tab in enumerate(slide_tabs):
+                                with s_tab:
+                                    r_cmp = resp_compares[i]
+                                    st.caption(
+                                        f"Jalur: **{r_cmp.get('slot_label', '-')}** • "
+                                        f"Model: `{r_cmp.get('model', '-')}` • "
+                                        f"Waktu: **{r_cmp.get('elapsed_sec')} detik**"
+                                    )
+                                    st.markdown(r_cmp.get("text", ""))
 
         with st.expander("🧠 Riwayat Memori Jawaban AI Tersimpan", expanded=False):
             riwayat_list = ambil_riwayat_memori_ai(limit=12)
@@ -2888,7 +3034,7 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
                     judul_q = item_h["pertanyaan"] if item_h["pertanyaan"] else "[Laporan Evaluasi Lengkap]"
                     st.markdown(
                         f"**{idx_h + 1}. {html.escape(item_h['subjek'])}** — _{html.escape(judul_q)}_ "
-                        f"(`{item_h['created_at']}`)"
+                        f"(`{item_h['created_at']}` • {len(item_h['responses'])} model)"
                     )
                     st.markdown(item_h["responses"][0].get("text", ""))
                     if idx_h < len(riwayat_list) - 1:
@@ -2964,7 +3110,9 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
             ringkasan_ai_pdf = ""
             last_ai = st.session_state.get("last_ai_result")
             if last_ai and last_ai.get("ok") and last_ai.get("responses"):
-                ringkasan_ai_pdf = str(last_ai["responses"][0].get("text", ""))
+                resps_pdf = last_ai["responses"]
+                deep_pdf = next((r for r in resps_pdf if r.get("slot_type") == "deep"), resps_pdf[0])
+                ringkasan_ai_pdf = str(deep_pdf.get("text", ""))
             pdf_bytes = generate_laporan_utbk_pdf(
                 filtered_df=filtered_df,
                 sel_siswa=sel_siswa,
@@ -3006,7 +3154,6 @@ def render_tambah_data_page(df_all: pd.DataFrame) -> None:
         ]
     )
 
-    # 1. Auto-Sync Google Sheets
     with tab_sync:
         st.markdown("#### Hubungkan Tautan Google Sheets / Google Drive")
         st.info(
@@ -3045,7 +3192,6 @@ def render_tambah_data_page(df_all: pd.DataFrame) -> None:
             f"(Waktu: {get_setting('gsheet_last_sync_time', '-')})"
         )
 
-    # 2. Upload Excel / CSV
     with tab_upload:
         st.download_button(
             label="📥 Unduh Template Excel Standar (8 Sub-tes: LBI 1 & LBI 2)",
@@ -3080,7 +3226,6 @@ def render_tambah_data_page(df_all: pd.DataFrame) -> None:
                     st.success(f"Selesai! +{ins_c} data baru, {upd_c} diperbarui, {skp_c} dilewati.")
                     st.rerun()
 
-    # 3. Input Manual Satuan
     with tab_manual:
         with st.form("form_input_manual_8sub", clear_on_submit=True):
             m1, m2, m3 = st.columns(3)
@@ -3138,9 +3283,7 @@ def render_tambah_data_page(df_all: pd.DataFrame) -> None:
                         }
                     ]
                 )
-                ins_c, upd_c, _ = simpan_batch_nilai_to(
-                    df_one, "Perbarui jika NIS / Nama + Seri TO sudah ada (Upsert)"
-                )
+                simpan_batch_nilai_to(df_one, "Perbarui jika NIS / Nama + Seri TO sudah ada (Upsert)")
                 st.success(f"✅ Data berhasil disimpan (Komposit 8 sub-tes: **{tot_8:.2f}**).")
                 st.rerun()
 
@@ -3166,7 +3309,6 @@ def render_edit_data_page(df_all: pd.DataFrame) -> None:
         st.info("Database masih kosong.")
         return
 
-    # Deteksi Data Duplikat
     df_dup_disp, ids_dup = deteksi_data_double_db(df_all)
     if ids_dup:
         st.warning(f"⚠️ Ditemukan **{len(ids_dup)}** record duplikat (Nama Siswa + Seri TO sama).")
@@ -3283,15 +3425,14 @@ def render_kelola_user_page() -> None:
         <div class="dashboard-header">
             <div class="dashboard-title">👥 Kelola Akun Pengguna, 3 Slot Gemini API & Memori Cache</div>
             <p class="dashboard-subtitle">
-                Atur hak akses Admin/Pelihat, konfigurasi hingga 3 API Key Gemini paralel, serta kelola memori cache jawaban AI.
+                Atur hak akses Admin/Pelihat, konfigurasi hingga 3 API Key Gemini paralel (untuk 5 model serentak), serta kelola memori cache jawaban AI.
             </p>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    # 1. Konfigurasi 3 Slot Gemini API Key
-    st.markdown("#### 🔑 Konfigurasi 3 Slot Gemini API Key (Parallel Racing)")
+    st.markdown("#### 🔑 Konfigurasi 3 Slot Gemini API Key (5-Model Parallel Racing)")
     k1_cur = get_setting("gemini_api_key", "")
     k2_cur = get_setting("gemini_api_key_2", "")
     k3_cur = get_setting("gemini_api_key_3", "")
@@ -3312,7 +3453,6 @@ def render_kelola_user_page() -> None:
 
     st.markdown("---")
 
-    # 2. Manajemen Memori Cache AI
     st.markdown("#### 🧠 Manajemen Memori Cache Jawaban AI")
     riwayat_cache = ambil_riwayat_memori_ai(limit=100)
     st.write(f"Jumlah entri analisis tersimpan di Memori Database: **{len(riwayat_cache)}** entri.")
@@ -3324,7 +3464,6 @@ def render_kelola_user_page() -> None:
 
     st.markdown("---")
 
-    # 3. Manajemen Akun Pengguna
     st.markdown("#### 🛡️ Daftar Akun Terdaftar")
     with get_connection() as conn:
         df_users = pd.read_sql_query("SELECT email AS 'Email / ID', role AS 'Hak Akses' FROM users ORDER BY role, email", conn)
@@ -3377,7 +3516,6 @@ def main() -> None:
     init_db()
     init_session_state()
 
-    # Jalankan pengecekan Auto-Sync Google Sheets di background sesuai cooldown
     if get_setting("gsheet_sync_enabled", "0") == "1":
         jalankan_sinkronisasi_link(force=False)
 
