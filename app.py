@@ -1,6 +1,7 @@
 import hashlib
 import html
 import io
+import json
 import math
 import os
 import re
@@ -8,6 +9,7 @@ import secrets
 import sqlite3
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime
 
 import matplotlib
@@ -32,6 +34,7 @@ st.set_page_config(
 )
 
 DB_PATH = "database_to.db"
+MAX_PARALLEL_APIS = 3
 
 URUTAN_KATEGORI = [
     "≥ 800",
@@ -401,6 +404,32 @@ def inject_custom_css() -> None:
                 padding: 3px 11px;
                 border-radius: 999px;
             }
+            .ai-speed-badge {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                background: #EFF6FF;
+                color: #1D4ED8;
+                border: 1px solid #BFDBFE;
+                font-size: 0.78rem;
+                font-weight: 700;
+                padding: 4px 12px;
+                border-radius: 999px;
+                margin-bottom: 8px;
+            }
+            .ai-memory-badge {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                background: #FEF3C7;
+                color: #92400E;
+                border: 1px solid #FDE68A;
+                font-size: 0.78rem;
+                font-weight: 700;
+                padding: 4px 12px;
+                border-radius: 999px;
+                margin-bottom: 8px;
+            }
 
             .zone-legend-bar {
                 display: flex;
@@ -503,7 +532,7 @@ def inject_custom_css() -> None:
 
 
 # ==============================================================================
-# 3. DATABASE, KEAMANAN & MANAJEMEN SESI PERSISTEN
+# 3. DATABASE, KEAMANAN, MEMORI CACHE DATA & MEMORI JAWABAN AI
 # ==============================================================================
 def hash_password(password: str) -> str:
     return hashlib.sha256(password.encode("utf-8")).hexdigest()
@@ -564,12 +593,29 @@ def init_db() -> None:
             """
         )
         cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS ai_response_cache (
+                cache_key TEXT PRIMARY KEY,
+                data_fingerprint TEXT NOT NULL,
+                subjek TEXT NOT NULL,
+                target_skor REAL NOT NULL,
+                pertanyaan TEXT NOT NULL,
+                is_formal INTEGER NOT NULL DEFAULT 0,
+                results_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        cursor.execute(
             "INSERT OR IGNORE INTO users VALUES (?, ?, 'admin')",
             ("fawwaz.i.azzaka", hash_password("admin123")),
         )
         cursor.execute(
             "INSERT OR IGNORE INTO users VALUES (?, ?, 'pelihat')",
             ("pelihat@gmail.com", hash_password("user123")),
+        )
+        cursor.execute(
+            "INSERT OR IGNORE INTO app_settings (key, value) VALUES ('data_cache_version', '1')"
         )
         conn.commit()
 
@@ -587,6 +633,215 @@ def set_setting(key: str, value: str) -> None:
             "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
             (key, value),
         )
+        conn.commit()
+
+
+def get_all_gemini_api_keys() -> list[tuple[str, str]]:
+    """Mengambil hingga 3 konfigurasi API Key Gemini untuk eksekusi paralel."""
+    kandidat_keys: list[tuple[str, str]] = []
+    seen_vals: set[str] = set()
+
+    sumber_opsi = [
+        ("API #1 (Utama)", get_setting("gemini_api_key", "").strip()),
+        ("API #2 (Paralel)", get_setting("gemini_api_key_2", "").strip()),
+        ("API #3 (Paralel)", get_setting("gemini_api_key_3", "").strip()),
+    ]
+    try:
+        for idx_s, sec_name in enumerate(["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3"], start=1):
+            val_sec = str(st.secrets.get(sec_name, "")).strip()
+            if val_sec:
+                sumber_opsi.append((f"Secrets #{idx_s}", val_sec))
+    except Exception:
+        pass
+
+    for idx_e, env_name in enumerate(["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3"], start=1):
+        val_env = os.environ.get(env_name, "").strip()
+        if val_env:
+            sumber_opsi.append((f"Env #{idx_e}", val_env))
+
+    for label, key_val in sumber_opsi:
+        if key_val and key_val not in seen_vals:
+            seen_vals.add(key_val)
+            kandidat_keys.append((label, key_val))
+        if len(kandidat_keys) >= MAX_PARALLEL_APIS:
+            break
+
+    return kandidat_keys
+
+
+def get_gemini_api_key() -> str:
+    keys = get_all_gemini_api_keys()
+    return keys[0][1] if keys else ""
+
+
+@st.cache_data(ttl=180, show_spinner=False)
+def _load_all_nilai_cached(cache_version: str) -> pd.DataFrame:
+    with get_connection() as conn:
+        df = pd.read_sql_query("SELECT * FROM nilai_to ORDER BY tanggal ASC, id ASC", conn)
+    if not df.empty:
+        for col in [*SUB_UTBK_COLS, "total_utbk"]:
+            df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0.0)
+        for col_str in ["nis", "nama", "kategori", "nama_to", "tanggal"]:
+            if col_str in df.columns:
+                df[col_str] = df[col_str].fillna("").astype(str)
+    return df
+
+
+def load_all_nilai() -> pd.DataFrame:
+    ver = get_setting("data_cache_version", "1")
+    return _load_all_nilai_cached(ver).copy()
+
+
+def invalidate_data_cache() -> None:
+    """Membersihkan cache data RAM saat terjadi perubahan isi tabel nilai_to."""
+    new_ver = f"{time.time():.6f}"
+    set_setting("data_cache_version", new_ver)
+    _load_all_nilai_cached.clear()
+
+
+def buat_fingerprint_dataset(df_subset: pd.DataFrame) -> str:
+    if df_subset is None or df_subset.empty:
+        return "empty_dataset"
+    cols_fp = [c for c in ["nis", "nama", "kategori", "nama_to", *SUB_UTBK_COLS, "total_utbk"] if c in df_subset.columns]
+    df_sorted = df_subset[cols_fp].sort_values(by=["nis", "nama_to"]).reset_index(drop=True)
+    raw_csv = df_sorted.to_csv(index=False)
+    return hashlib.sha256(raw_csv.encode("utf-8")).hexdigest()[:24]
+
+
+def buat_cache_key_ai(
+    data_fp: str,
+    sel_siswa: str,
+    sel_kategori: str,
+    target_skor: float,
+    pertanyaan: str,
+    is_formal: bool,
+) -> str:
+    q_norm = re.sub(r"\s+", " ", pertanyaan.strip().lower())
+    raw_key = f"{data_fp}|{sel_siswa}|{sel_kategori}|{round(float(target_skor), 2)}|{int(is_formal)}|{q_norm}"
+    return hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
+
+
+def simpan_cache_ai(
+    cache_key: str,
+    data_fp: str,
+    subjek: str,
+    target_skor: float,
+    pertanyaan: str,
+    is_formal: bool,
+    responses: list[dict],
+) -> None:
+    if not responses:
+        return
+    created_str = datetime.now().strftime("%d-%m-%Y %H:%M:%S")
+    payload = {
+        "responses": responses,
+        "created_at": created_str,
+        "subjek": subjek,
+        "target_skor": float(target_skor),
+        "pertanyaan": pertanyaan,
+        "is_formal": bool(is_formal),
+    }
+    ram_cache = st.session_state.setdefault("ai_ram_cache", {})
+    ram_cache[cache_key] = payload
+
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO ai_response_cache (
+                cache_key, data_fingerprint, subjek, target_skor,
+                pertanyaan, is_formal, results_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(cache_key) DO UPDATE SET
+                results_json=excluded.results_json,
+                created_at=excluded.created_at
+            """,
+            (
+                cache_key,
+                data_fp,
+                subjek,
+                float(target_skor),
+                pertanyaan,
+                1 if is_formal else 0,
+                json.dumps(responses, ensure_ascii=False),
+                created_str,
+            ),
+        )
+        conn.commit()
+
+
+def ambil_cache_ai(cache_key: str) -> tuple[dict | None, str]:
+    ram_cache = st.session_state.get("ai_ram_cache", {})
+    if cache_key in ram_cache:
+        return ram_cache[cache_key], "memory_ram"
+
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT subjek, target_skor, pertanyaan, is_formal, results_json, created_at
+            FROM ai_response_cache
+            WHERE cache_key=?
+            """,
+            (cache_key,),
+        ).fetchone()
+
+    if not row:
+        return None, ""
+
+    try:
+        parsed_responses = json.loads(row[4])
+    except Exception:
+        return None, ""
+
+    payload = {
+        "subjek": row[0],
+        "target_skor": float(row[1]),
+        "pertanyaan": row[2],
+        "is_formal": bool(row[3]),
+        "responses": parsed_responses,
+        "created_at": row[5],
+    }
+    st.session_state.setdefault("ai_ram_cache", {})[cache_key] = payload
+    return payload, "memory_db"
+
+
+def ambil_riwayat_memori_ai(limit: int = 25) -> list[dict]:
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT cache_key, subjek, target_skor, pertanyaan, is_formal, results_json, created_at
+            FROM ai_response_cache
+            ORDER BY rowid DESC
+            LIMIT ?
+            """,
+            (int(limit),),
+        ).fetchall()
+
+    riwayat: list[dict] = []
+    for r in rows:
+        try:
+            res_list = json.loads(r[5])
+        except Exception:
+            continue
+        if not res_list:
+            continue
+        riwayat.append(
+            {
+                "cache_key": r[0],
+                "subjek": r[1],
+                "target_skor": float(r[2]),
+                "pertanyaan": r[3],
+                "is_formal": bool(r[4]),
+                "responses": res_list,
+                "created_at": r[6],
+            }
+        )
+    return riwayat
+
+
+def hapus_semua_memori_ai() -> None:
+    st.session_state["ai_ram_cache"] = {}
+    with get_connection() as conn:
+        conn.execute("DELETE FROM ai_response_cache")
         conn.commit()
 
 
@@ -617,18 +872,6 @@ def delete_session_token(token: str) -> None:
     with get_connection() as conn:
         conn.execute("DELETE FROM user_sessions WHERE token=?", (token,))
         conn.commit()
-
-
-def load_all_nilai() -> pd.DataFrame:
-    with get_connection() as conn:
-        df = pd.read_sql_query("SELECT * FROM nilai_to ORDER BY tanggal ASC, id ASC", conn)
-    if not df.empty:
-        for col in [*SUB_UTBK_COLS, "total_utbk"]:
-            df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0.0)
-        for col_str in ["nis", "nama", "kategori", "nama_to", "tanggal"]:
-            if col_str in df.columns:
-                df[col_str] = df[col_str].fillna("").astype(str)
-    return df
 
 
 def init_session_state() -> None:
@@ -1287,6 +1530,9 @@ def simpan_batch_nilai_to(df_siap: pd.DataFrame, mode_simpan: str) -> tuple[int,
             jml_insert += 1
 
         conn.commit()
+
+    if jml_insert > 0 or jml_update > 0:
+        invalidate_data_cache()
     return jml_insert, jml_update, jml_skip
 
 
@@ -1559,1846 +1805,43 @@ def jalankan_sinkronisasi_link(force: bool = False) -> dict:
 
 
 # ==============================================================================
-# 6. HELPER VISUALISASI PLOTLY & TABEL HTML TANPA GARIS
-# ==============================================================================
-def terapkan_gaya_plotly(fig: go.Figure, height: int = 340, is_pie: bool = False) -> go.Figure:
-    fig.update_layout(
-        template="plotly_white",
-        paper_bgcolor="#F5FAFF",
-        plot_bgcolor="#FFFFFF" if not is_pie else "#F5FAFF",
-        font=dict(family="Inter, sans-serif", color="#1E293B", size=12),
-        title_font=dict(size=15, color="#0F172A"),
-        height=height,
-        legend=dict(
-            traceorder="normal",
-            bgcolor="rgba(255, 255, 255, 0.92)",
-            bordercolor="#CBE2F8",
-            borderwidth=1,
-            font=dict(size=11, color="#334155"),
-        ),
-        hoverlabel=dict(
-            bgcolor="#FFFFFF",
-            bordercolor="#0284C7",
-            font=dict(family="Inter, sans-serif", size=12, color="#0F172A"),
-        ),
-    )
-    if is_pie:
-        fig.update_traces(marker=dict(line=dict(color="#FFFFFF", width=2)))
-    else:
-        fig.update_layout(margin=dict(t=46, b=28, l=22, r=24))
-        fig.update_xaxes(
-            showgrid=True,
-            gridcolor="rgba(148, 163, 184, 0.22)",
-            linecolor="#94A3B8",
-            linewidth=1,
-            mirror=True,
-            tickfont=dict(color="#334155"),
-        )
-        fig.update_yaxes(
-            showgrid=True,
-            gridcolor="rgba(148, 163, 184, 0.30)",
-            zerolinecolor="#94A3B8",
-            linecolor="#94A3B8",
-            linewidth=1,
-            mirror=True,
-            tickfont=dict(color="#334155"),
-        )
-    return fig
-
-
-def terapkan_zona_skor_grafik(
-    fig: go.Figure, y_values: list[float], mode_skala: str = "dinamis"
-) -> go.Figure:
-    vals = [float(v) for v in y_values if pd.notna(v)]
-
-    if mode_skala == "penuh":
-        y_min, y_max = 0, 900
-    elif not vals:
-        y_min, y_max = 0, 850
-    else:
-        raw_min = min(vals)
-        raw_max = max(vals)
-        y_min = max(0, int((raw_min - 30) // 50) * 50)
-        y_max = min(1000, int(((raw_max + 40 + 49) // 50)) * 50)
-        if y_max - y_min < 150:
-            pad = (150 - (y_max - y_min)) // 2
-            y_min = max(0, int((y_min - pad) // 50) * 50)
-            y_max = min(1000, y_min + 150)
-
-    for label_zona, z_low, z_high, warna_hex in ZONA_SKOR_GRAFIK:
-        band_y0 = max(y_min, z_low)
-        band_y1 = min(y_max, z_high)
-        if band_y1 > band_y0:
-            fig.add_hrect(
-                y0=band_y0,
-                y1=band_y1,
-                fillcolor=warna_hex,
-                opacity=0.14,
-                line_width=0,
-                layer="below",
-            )
-            if (band_y1 - band_y0) >= 25:
-                fig.add_annotation(
-                    x=0.996,
-                    y=(band_y0 + band_y1) / 2.0,
-                    xref="paper",
-                    yref="y",
-                    text=f"<b>{label_zona}</b>",
-                    showarrow=False,
-                    xanchor="right",
-                    yanchor="middle",
-                    font=dict(size=10, color=warna_hex),
-                    bgcolor="rgba(255, 255, 255, 0.78)",
-                    bordercolor=warna_hex,
-                    borderwidth=0.6,
-                    borderpad=2,
-                )
-
-    fig.update_yaxes(range=[y_min, y_max], dtick=50)
-    return fig
-
-
-def render_legenda_zona_warna() -> None:
-    chips = [
-        f"<span class='zone-chip'>"
-        f"<span class='zone-dot' style='background:{WARNA_KATEGORI[kat]};'></span>"
-        f"{html.escape(kat)}"
-        f"</span>"
-        for kat in reversed(URUTAN_KATEGORI)
-    ]
-    st.markdown(
-        f"<div class='zone-legend-bar'>"
-        f"<span style='font-size:0.76rem; font-weight:700; color:#0F172A; margin-right:4px;'>🎨 Zona Warna Skor:</span>"
-        f"{''.join(chips)}"
-        f"</div>",
-        unsafe_allow_html=True,
-    )
-
-
-def susun_data_pie_dengan_siswa(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
-    temp = df_sumber[["nama", "nama_to", col_db]].copy()
-    temp["Kategori Skor"] = temp[col_db].apply(kategorikan_skor)
-
-    rows = []
-    for kat in URUTAN_KATEGORI:
-        sub = temp[temp["Kategori Skor"] == kat].sort_values(by=col_db, ascending=False)
-        jml = len(sub)
-        if jml > 0:
-            daftar_item = [
-                f"• {r['nama']} ({r['nama_to']}: {round(r[col_db], 2):g})"
-                for _, r in sub.head(10).iterrows()
-            ]
-            if jml > 10:
-                daftar_item.append(f"• ...dan {jml - 10} lainnya")
-            daftar_str = "<br>" + "<br>".join(daftar_item)
-        else:
-            daftar_str = "-"
-
-        rows.append({"Kategori Skor": str(kat), "Jumlah": int(jml), "Daftar Siswa": str(daftar_str)})
-    return pd.DataFrame(rows)
-
-
-def buat_tabel_sorotan(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
-    sorotan_df = (
-        df_sumber[["nama", "nama_to", col_db]]
-        .sort_values(by=col_db, ascending=False)
-        .head(5)
-        .reset_index(drop=True)
-    )
-    sorotan_df.insert(0, "No.", [str(i) for i in range(1, len(sorotan_df) + 1)])
-    sorotan_df.columns = ["No.", "Nama Siswa", "Seri TO", "Skor"]
-    sorotan_df["Skor"] = sorotan_df["Skor"].apply(lambda x: f"{round(x, 2):g}")
-    return sorotan_df
-
-
-def buat_tabel_rekap_subtes(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
-    rekap_df = (
-        df_sumber[["nama", "nama_to", col_db]]
-        .sort_values(by=col_db, ascending=False)
-        .reset_index(drop=True)
-    )
-    rekap_df.insert(0, "No.", [str(i) for i in range(1, len(rekap_df) + 1)])
-    rekap_df.columns = ["No.", "Nama Siswa", "Seri TO", "Skor"]
-    rekap_df["Skor"] = rekap_df["Skor"].apply(lambda x: f"{round(x, 2):g}")
-    return rekap_df
-
-
-def render_tabel_tanpa_garis(
-    df_tabel: pd.DataFrame,
-    height: int | None = None,
-    right_cols: list[str] | None = None,
-    accent_cols: list[str] | None = None,
-    muted_cols: list[str] | None = None,
-) -> None:
-    right_set = set(right_cols or [])
-    accent_set = set(accent_cols or [])
-    muted_set = set(muted_cols or [])
-
-    for col in df_tabel.columns:
-        if pd.api.types.is_numeric_dtype(df_tabel[col]):
-            right_set.add(col)
-
-    headers_html = [
-        f"<th{' class=\"align-right\"' if col in right_set else ''}>{html.escape(str(col))}</th>"
-        for col in df_tabel.columns
-    ]
-
-    rows_html = []
-    for _, row in df_tabel.iterrows():
-        cells_html = []
-        for col in df_tabel.columns:
-            val = row[col]
-            if pd.isna(val):
-                val_str = "-"
-            elif isinstance(val, float):
-                val_str = f"{round(val, 2):g}"
-            else:
-                val_str = str(val)
-
-            classes = []
-            if col in right_set:
-                classes.append("align-right")
-            if col in accent_set:
-                classes.append("cell-accent")
-            elif col in muted_set:
-                classes.append("cell-muted")
-            elif col not in right_set:
-                classes.append("cell-primary")
-
-            cls_attr = f" class='{' '.join(classes)}'" if classes else ""
-            cells_html.append(f"<td{cls_attr}>{html.escape(val_str)}</td>")
-        rows_html.append(f"<tr>{''.join(cells_html)}</tr>")
-
-    style_attr = f" style='max-height: {height}px;'" if height else ""
-    table_html = (
-        f"<div class='clean-table-scroll'{style_attr}>"
-        f"<table class='clean-borderless'>"
-        f"<thead><tr>{''.join(headers_html)}</tr></thead>"
-        f"<tbody>{''.join(rows_html)}</tbody>"
-        f"</table>"
-        f"</div>"
-    )
-    st.markdown(table_html, unsafe_allow_html=True)
-
-
-def urutkan_df_by_to(df_agg: pd.DataFrame, urutan_to: list[str]) -> pd.DataFrame:
-    if df_agg.empty:
-        return df_agg
-    order_map = {str(val): idx for idx, val in enumerate(urutan_to)}
-    out = df_agg.copy()
-    out["nama_to"] = out["nama_to"].astype(str)
-    out["_ord"] = out["nama_to"].map(lambda x: order_map.get(x, len(order_map)))
-    out = out.sort_values("_ord", kind="mergesort").drop(columns=["_ord"]).reset_index(drop=True)
-    return out
-
-
-# ==============================================================================
-# 7. GENERATOR LAPORAN PDF MULTI-HALAMAN (MATPLOTLIB + FPDF)
-# ==============================================================================
-def pdf_text(val: object) -> str:
-    s = str(val)
-    replacements = {
-        "≥": ">=",
-        "≤": "<=",
-        "—": "-",
-        "–": "-",
-        "•": "-",
-        "“": '"',
-        "”": '"',
-        "‘": "'",
-        "’": "'",
-        "…": "...",
-    }
-    for k, v in replacements.items():
-        s = s.replace(k, v)
-    return s.encode("latin-1", errors="replace").decode("latin-1")
-
-
-def buat_chart_donut_utbk_pdf(df_sumber: pd.DataFrame, label_to: str) -> io.BytesIO:
-    s_kat = df_sumber["total_utbk"].apply(kategorikan_skor)
-    vc = s_kat.value_counts()
-
-    labels = [k for k in URUTAN_KATEGORI if vc.get(k, 0) > 0]
-    sizes = [int(vc[k]) for k in labels]
-    colors = [WARNA_KATEGORI[k] for k in labels]
-    total = sum(sizes)
-    mean_val = df_sumber["total_utbk"].mean()
-
-    fig, ax = plt.subplots(figsize=(7.6, 3.35), dpi=180)
-    fig.patch.set_facecolor("#F5FAFF")
-
-    wedges, _ = ax.pie(
-        sizes,
-        colors=colors,
-        startangle=90,
-        counterclock=False,
-        wedgeprops=dict(width=0.43, edgecolor="white", linewidth=2),
-    )
-    ax.text(0, 0.09, "Rata-rata", ha="center", va="center", fontsize=8.8, color="#64748B", fontweight="bold")
-    ax.text(0, -0.14, f"{mean_val:.2f}", ha="center", va="center", fontsize=13.5, color="#0F172A", fontweight="bold")
-
-    legend_labels = [
-        f"{k.replace('≥', '>=')} : {v} data ({(v / total * 100):.1f}%)"
-        for k, v in zip(labels, sizes)
-    ]
-    ax.legend(
-        wedges,
-        legend_labels,
-        title="Rentang Skor (Skala 50)",
-        loc="center left",
-        bbox_to_anchor=(1.02, 0.5),
-        frameon=True,
-        facecolor="#FFFFFF",
-        edgecolor="#CBD5E1",
-        fontsize=8.2,
-        title_fontsize=8.8,
-    )
-    ax.set_title(
-        f"Proporsi Capaian Rata-rata Skor UTBK ({label_to})",
-        fontsize=10.8,
-        fontweight="bold",
-        color="#0F172A",
-        pad=8,
-    )
-    ax.axis("equal")
-    plt.tight_layout()
-
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png", bbox_inches="tight", dpi=180)
-    plt.close(fig)
-    buf.seek(0)
-    return buf
-
-
-def buat_chart_donut_subtes_tunggal_pdf(df_sumber: pd.DataFrame, col_db: str) -> io.BytesIO:
-    s_kat = df_sumber[col_db].apply(kategorikan_skor)
-    vc = s_kat.value_counts()
-
-    labels = [k for k in URUTAN_KATEGORI if vc.get(k, 0) > 0]
-    sizes = [int(vc[k]) for k in labels]
-    colors = [WARNA_KATEGORI[k] for k in labels]
-    total = sum(sizes)
-    mean_sub = df_sumber[col_db].mean()
-
-    fig, ax = plt.subplots(figsize=(4.4, 2.2), dpi=190)
-    fig.patch.set_facecolor("#F5FAFF")
-
-    wedges, _ = ax.pie(
-        sizes,
-        colors=colors,
-        startangle=90,
-        counterclock=False,
-        wedgeprops=dict(width=0.45, edgecolor="white", linewidth=1.5),
-    )
-    ax.text(0, 0.11, "Mean", ha="center", va="center", fontsize=7.5, color="#64748B", fontweight="bold")
-    ax.text(0, -0.15, f"{mean_sub:.1f}", ha="center", va="center", fontsize=11, color="#0F172A", fontweight="bold")
-
-    legend_labels = [
-        f"{k.replace('≥', '>=')}: {v} ({(v / total * 100):.0f}%)"
-        for k, v in zip(labels, sizes)
-    ]
-    ax.legend(
-        wedges,
-        legend_labels,
-        loc="center left",
-        bbox_to_anchor=(0.96, 0.5),
-        frameon=True,
-        facecolor="#FFFFFF",
-        edgecolor="#E2E8F0",
-        fontsize=6.8,
-    )
-    ax.axis("equal")
-    plt.tight_layout(pad=0.25)
-
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png", bbox_inches="tight", dpi=190)
-    plt.close(fig)
-    buf.seek(0)
-    return buf
-
-
-def _gambar_zona_matplotlib(ax, y_min: float, y_max: float) -> None:
-    for label_z, z_low, z_high, warna_hex in ZONA_SKOR_GRAFIK:
-        b0 = max(y_min, z_low)
-        b1 = min(y_max, z_high)
-        if b1 > b0:
-            ax.axhspan(b0, b1, facecolor=warna_hex, alpha=0.14, zorder=0)
-            if (b1 - b0) >= 25:
-                ax.text(
-                    0.995,
-                    (b0 + b1) / 2.0,
-                    label_z.replace("≥", ">="),
-                    transform=ax.get_yaxis_transform(),
-                    ha="right",
-                    va="center",
-                    fontsize=6.6,
-                    fontweight="bold",
-                    color=warna_hex,
-                    bbox=dict(
-                        boxstyle="round,pad=0.15",
-                        facecolor="white",
-                        edgecolor=warna_hex,
-                        alpha=0.78,
-                        lw=0.5,
-                    ),
-                    zorder=1,
-                )
-
-
-def buat_chart_tren_utbk_pdf(
-    filtered_df: pd.DataFrame,
-    urutan_to: list[str],
-    utbk_labels: dict[str, str],
-    is_single_student: bool,
-    target_skor: float = 750.0,
-) -> io.BytesIO:
-    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8.4, 5.4), dpi=180)
-    fig.patch.set_facecolor("#F5FAFF")
-    ax1.set_facecolor("#FFFFFF")
-    ax2.set_facecolor("#FFFFFF")
-
-    agg_total = filtered_df.groupby("nama_to", as_index=False).agg(
-        mean_val=("total_utbk", "mean"),
-        max_val=("total_utbk", "max"),
-        min_val=("total_utbk", "min"),
-    )
-    agg_total = urutkan_df_by_to(agg_total, urutan_to)
-
-    x_labels = agg_total["nama_to"].astype(str).tolist()
-    y_mean = agg_total["mean_val"].tolist()
-
-    if y_mean:
-        min_ref = min(min(agg_total["min_val"]), target_skor - 50)
-        max_ref = max(max(agg_total["max_val"]), target_skor + 20)
-        y1_min = max(0, int((min_ref - 20) // 50) * 50)
-        y1_max = min(1000, int(((max_ref + 30 + 49) // 50)) * 50)
-        if y1_max - y1_min < 150:
-            y1_max = min(1000, y1_min + 150)
-        ax1.set_ylim(y1_min, y1_max)
-        ax1.set_yticks(range(y1_min, y1_max + 1, 50))
-        _gambar_zona_matplotlib(ax1, y1_min, y1_max)
-
-    ax1.axhline(
-        target_skor,
-        color="#059669",
-        linestyle="--",
-        linewidth=1.5,
-        label=f"Target UTBK ({target_skor:g})",
-        zorder=2,
-    )
-    ax1.plot(
-        x_labels,
-        y_mean,
-        marker="o",
-        linewidth=2.4,
-        color="#0F172A",
-        label="Rata-rata Skor UTBK",
-        zorder=3,
-    )
-    if not is_single_student and filtered_df["nama"].nunique() > 1:
-        ax1.fill_between(
-            x_labels,
-            agg_total["min_val"].tolist(),
-            agg_total["max_val"].tolist(),
-            color="#0284C7",
-            alpha=0.14,
-            label="Rentang Min - Maks Siswa",
-            zorder=2,
-        )
-
-    for xi, yi in enumerate(y_mean):
-        ax1.annotate(
-            f"{yi:.1f}",
-            (xi, yi),
-            textcoords="offset points",
-            xytext=(0, 7),
-            ha="center",
-            fontsize=8,
-            fontweight="bold",
-            color="#0F172A",
-            zorder=4,
-        )
-
-    ax1.set_title(
-        "Tren Rata-rata Skor UTBK Antar Seri TO vs Garis Target",
-        fontsize=10.2,
-        fontweight="bold",
-        color="#0F172A",
-        pad=8,
-    )
-    ax1.set_ylabel("Skor UTBK", fontsize=8.5, color="#334155")
-    ax1.grid(axis="y", linestyle="--", alpha=0.55, color="#94A3B8", zorder=1)
-    ax1.spines["top"].set_visible(False)
-    ax1.spines["right"].set_visible(False)
-    ax1.tick_params(labelsize=8)
-    ax1.legend(loc="upper left", fontsize=7.6, frameon=True, facecolor="#FFFFFF", edgecolor="#CBD5E1")
-
-    sub_all_vals = [target_skor]
-    sub_series = []
-    for idx, (col_db, label_sub) in enumerate(utbk_labels.items()):
-        agg_sub = filtered_df.groupby("nama_to", as_index=False)[col_db].mean()
-        agg_sub = urutkan_df_by_to(agg_sub, urutan_to)
-        vals = agg_sub[col_db].tolist()
-        sub_all_vals.extend(vals)
-        sub_series.append((idx, label_sub, agg_sub["nama_to"].astype(str).tolist(), vals))
-
-    if sub_all_vals:
-        y2_min = max(0, int((min(sub_all_vals) - 25) // 50) * 50)
-        y2_max = min(1000, int(((max(sub_all_vals) + 35 + 49) // 50)) * 50)
-        if y2_max - y2_min < 150:
-            y2_max = min(1000, y2_min + 150)
-        ax2.set_ylim(y2_min, y2_max)
-        ax2.set_yticks(range(y2_min, y2_max + 1, 50))
-        _gambar_zona_matplotlib(ax2, y2_min, y2_max)
-
-    ax2.axhline(target_skor, color="#059669", linestyle="--", linewidth=1.3, zorder=2)
-    for idx, label_sub, xs, ys in sub_series:
-        ax2.plot(
-            xs,
-            ys,
-            marker="o",
-            markersize=4.5,
-            linewidth=1.9,
-            color=PALET_GARIS_HARMONIS[idx % len(PALET_GARIS_HARMONIS)],
-            label=label_sub,
-            zorder=3,
-        )
-
-    ax2.set_title(
-        "Tren Rata-rata per Sub-tes UTBK vs Target",
-        fontsize=10.2,
-        fontweight="bold",
-        color="#0F172A",
-        pad=8,
-    )
-    ax2.set_ylabel("Skor Sub-tes", fontsize=8.5, color="#334155")
-    ax2.grid(axis="y", linestyle="--", alpha=0.55, color="#94A3B8", zorder=1)
-    ax2.spines["top"].set_visible(False)
-    ax2.spines["right"].set_visible(False)
-    ax2.tick_params(labelsize=8)
-    ax2.legend(
-        loc="upper center",
-        bbox_to_anchor=(0.5, -0.18),
-        ncol=4,
-        fontsize=7.5,
-        frameon=True,
-        facecolor="#FFFFFF",
-        edgecolor="#CBD5E1",
-    )
-
-    plt.tight_layout(h_pad=1.5)
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png", bbox_inches="tight", dpi=180)
-    plt.close(fig)
-    buf.seek(0)
-    return buf
-
-
-def buat_chart_perbandingan_to_pdf(
-    df_cur: pd.DataFrame,
-    df_base: pd.DataFrame,
-    label_cur: str,
-    label_base: str,
-    has_cmp: bool,
-    utbk_labels: dict[str, str],
-    target_skor: float,
-) -> io.BytesIO:
-    sub_cols = list(utbk_labels.keys())
-    short_names = ["PU", "PK", "PPU", "PBM", "Lit.Indo", "Lit.Ing", "PM"]
-    vals_cur = [float(df_cur[c].mean()) for c in sub_cols]
-
-    fig, ax = plt.subplots(figsize=(8.2, 3.1), dpi=180)
-    fig.patch.set_facecolor("#F5FAFF")
-    ax.set_facecolor("#FFFFFF")
-
-    x = list(range(len(short_names)))
-    if has_cmp and not df_base.empty:
-        vals_base = [float(df_base[c].mean()) for c in sub_cols]
-        w = 0.36
-        bars1 = ax.bar([i - w / 2 for i in x], vals_base, width=w, color="#94A3B8", label=label_base, zorder=3)
-        bars2 = ax.bar([i + w / 2 for i in x], vals_cur, width=w, color="#0284C7", label=label_cur, zorder=3)
-        for b in bars1:
-            ax.text(
-                b.get_x() + b.get_width() / 2,
-                b.get_height() + 8,
-                f"{b.get_height():.0f}",
-                ha="center",
-                va="bottom",
-                fontsize=7,
-                color="#475569",
-            )
-        for b in bars2:
-            ax.text(
-                b.get_x() + b.get_width() / 2,
-                b.get_height() + 8,
-                f"{b.get_height():.0f}",
-                ha="center",
-                va="bottom",
-                fontsize=7.2,
-                fontweight="bold",
-                color="#0369A1",
-            )
-        max_bar = max(max(vals_base), max(vals_cur), target_skor)
-    else:
-        bars2 = ax.bar(x, vals_cur, width=0.46, color="#0284C7", label=label_cur, zorder=3)
-        for b in bars2:
-            ax.text(
-                b.get_x() + b.get_width() / 2,
-                b.get_height() + 8,
-                f"{b.get_height():.0f}",
-                ha="center",
-                va="bottom",
-                fontsize=7.5,
-                fontweight="bold",
-                color="#0369A1",
-            )
-        max_bar = max(max(vals_cur), target_skor)
-
-    ax.axhline(
-        target_skor,
-        color="#059669",
-        linestyle="--",
-        linewidth=1.5,
-        label=f"Target UTBK ({target_skor:g})",
-        zorder=4,
-    )
-    ax.set_xticks(x)
-    ax.set_xticklabels(short_names, fontsize=8.5, fontweight="bold", color="#1E293B")
-    ax.set_ylim(0, min(1000, max_bar + 85))
-    ax.set_ylabel("Skor Sub-tes", fontsize=8.5, color="#334155")
-    ax.set_title(
-        f"Perbandingan Skor Sub-tes: {label_cur}" + (f" vs {label_base}" if has_cmp else ""),
-        fontsize=10,
-        fontweight="bold",
-        color="#0F172A",
-        pad=8,
-    )
-    ax.grid(axis="y", linestyle="--", alpha=0.5, color="#CBD5E1", zorder=0)
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-    ax.legend(loc="upper right", fontsize=7.6, frameon=True, facecolor="#FFFFFF", edgecolor="#CBD5E1")
-
-    plt.tight_layout()
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png", bbox_inches="tight", dpi=180)
-    plt.close(fig)
-    buf.seek(0)
-    return buf
-
-
-def tulis_markdown_ke_pdf(pdf: FPDF, md_text: str) -> None:
-    for raw_line in md_text.splitlines():
-        line = raw_line.strip()
-        if not line:
-            pdf.ln(2.5)
-            continue
-
-        if pdf.get_y() > 270:
-            pdf.add_page()
-
-        if line in ("---", "***", "___"):
-            pdf.set_draw_color(203, 213, 225)
-            pdf.line(12, pdf.get_y() + 1, 198, pdf.get_y() + 1)
-            pdf.ln(3.5)
-            continue
-
-        m_head = re.match(r"^(#{1,4})\s+(.*)$", line)
-        if m_head:
-            judul = m_head.group(2).replace("**", "")
-            pdf.ln(1.5)
-            pdf.set_font("Helvetica", "B", 10.2)
-            pdf.set_text_color(3, 105, 161)
-            pdf.set_x(12)
-            pdf.multi_cell(186, 5.5, pdf_text(judul))
-            pdf.ln(0.8)
-            continue
-
-        is_bullet = bool(re.match(r"^[-*•]\s+", line))
-        if is_bullet:
-            line = re.sub(r"^[-*•]\s+", "", line)
-            pdf.set_left_margin(17)
-            pdf.set_x(13)
-            pdf.set_font("Helvetica", "B", 8.8)
-            pdf.set_text_color(2, 132, 199)
-            pdf.write(4.8, "- ")
-        else:
-            pdf.set_left_margin(12)
-            pdf.set_x(12)
-
-        parts = re.split(r"(\*\*.*?\*\*)", line)
-        pdf.set_text_color(30, 41, 59)
-        for part in parts:
-            if not part:
-                continue
-            if part.startswith("**") and part.endswith("**") and len(part) > 4:
-                pdf.set_font("Helvetica", "B", 8.8)
-                pdf.write(4.8, pdf_text(part[2:-2]))
-            else:
-                pdf.set_font("Helvetica", "", 8.8)
-                pdf.write(4.8, pdf_text(part))
-
-        pdf.ln(5.2)
-        pdf.set_left_margin(12)
-
-
-class LaporanUTBKPDF(FPDF):
-    def header(self) -> None:
-        if self.page_no() > 1:
-            self.set_font("Helvetica", "B", 8.5)
-            self.set_text_color(100, 116, 139)
-            self.cell(
-                0,
-                5.5,
-                pdf_text(
-                    "Laporan Evaluasi & Analisis Nilai UTBK (Diagram, Perbandingan TO, Analisis AI & Rekap)"
-                ),
-                align="L",
-            )
-            self.ln(4)
-            self.set_draw_color(203, 223, 245)
-            self.line(12, self.get_y(), 198, self.get_y())
-            self.ln(3.5)
-
-    def footer(self) -> None:
-        self.set_y(-12)
-        self.set_draw_color(203, 223, 245)
-        self.line(12, self.get_y(), 198, self.get_y())
-        self.set_font("Helvetica", "", 8)
-        self.set_text_color(100, 116, 139)
-        self.cell(
-            95,
-            6.5,
-            pdf_text(f"Laporan Evaluasi UTBK | Dicetak {date.today().strftime('%d-%m-%Y')}"),
-            align="L",
-        )
-        self.cell(91, 6.5, pdf_text(f"Halaman {self.page_no()} dari {{nb}}"), align="R")
-
-
-def gambar_kartu_subtes_pdf(
-    pdf: FPDF,
-    x_card: float,
-    y_card: float,
-    w_card: float,
-    h_card: float,
-    nomor: int,
-    label_sub: str,
-    col_db: str,
-    df_capai: pd.DataFrame,
-) -> None:
-    pdf.set_fill_color(255, 255, 255)
-    pdf.set_draw_color(203, 223, 245)
-    pdf.rect(x_card, y_card, w_card, h_card, style="DF")
-
-    pdf.set_fill_color(224, 242, 254)
-    pdf.rect(x_card, y_card, w_card, 8.5, style="F")
-
-    mean_sub = df_capai[col_db].mean()
-    max_sub = df_capai[col_db].max()
-    dom_kat = df_capai[col_db].apply(kategorikan_skor).value_counts().idxmax()
-
-    pdf.set_xy(x_card + 2.5, y_card + 1.5)
-    pdf.set_font("Helvetica", "B", 8.8)
-    pdf.set_text_color(15, 23, 42)
-    pdf.cell(w_card - 26, 5.5, pdf_text(f"{nomor}. {label_sub}"))
-
-    pdf.set_font("Helvetica", "B", 8)
-    pdf.set_text_color(2, 132, 199)
-    pdf.cell(21, 5.5, pdf_text(f"Mean: {mean_sub:.1f}"), align="R")
-
-    img_sub = buat_chart_donut_subtes_tunggal_pdf(df_capai, col_db)
-    pdf.image(img_sub, x=x_card + 2, y=y_card + 10, w=w_card - 4)
-
-    y_ket = y_card + 55.5
-    pdf.set_xy(x_card + 2.5, y_ket)
-    pdf.set_font("Helvetica", "I", 7.3)
-    pdf.set_text_color(71, 85, 105)
-    pdf.cell(
-        w_card - 5,
-        4.5,
-        pdf_text(f"Dominan: {dom_kat}  |  Tertinggi: {max_sub:g}  |  Sorotan 5 Tertinggi:"),
-    )
-
-    y_tbl = y_ket + 5.2
-    x_tbl = x_card + 2.0
-    cw = [8.0, 44.0, 21.0, 13.0]
-    headers = ["No.", "Nama Siswa", "Seri TO", "Skor"]
-
-    pdf.set_xy(x_tbl, y_tbl)
-    pdf.set_fill_color(228, 240, 253)
-    pdf.set_text_color(3, 105, 161)
-    pdf.set_font("Helvetica", "B", 7.2)
-    for h_txt, w_col in zip(headers, cw):
-        pdf.cell(w_col, 5.5, pdf_text(h_txt), fill=True, align="R" if h_txt == "Skor" else "L")
-
-    top5_sub = (
-        df_capai[["nama", "nama_to", col_db]]
-        .sort_values(by=col_db, ascending=False)
-        .head(5)
-        .reset_index(drop=True)
-    )
-
-    for idx_r, r in top5_sub.iterrows():
-        ry = y_tbl + 5.5 + idx_r * 5.6
-        pdf.set_xy(x_tbl, ry)
-        fill_r = idx_r % 2 == 1
-        pdf.set_fill_color(244, 248, 254)
-        pdf.set_font("Helvetica", "", 7.2)
-        pdf.set_text_color(30, 41, 59)
-
-        pdf.cell(cw[0], 5.6, str(idx_r + 1), fill=fill_r)
-        pdf.cell(cw[1], 5.6, pdf_text(r["nama"][:24]), fill=fill_r)
-        pdf.cell(cw[2], 5.6, pdf_text(r["nama_to"][:12]), fill=fill_r)
-
-        pdf.set_font("Helvetica", "B", 7.2)
-        pdf.set_text_color(2, 132, 199)
-        pdf.cell(cw[3], 5.6, f"{round(r[col_db], 2):g}", fill=fill_r, align="R")
-
-
-def generate_laporan_utbk_pdf(
-    filtered_df: pd.DataFrame,
-    sel_kategori: str,
-    sel_siswa: str,
-    sel_nis: str,
-    sel_to_fokus: str,
-    utbk_labels: dict[str, str],
-    target_skor: float = 750.0,
-    sertakan_perbandingan: bool = True,
-    eval_to_utama: str | None = None,
-    eval_to_pembanding: str | None = None,
-    sisa_to_target: int = 3,
-    hasil_analisis_ai: str = "",
-) -> bytes:
-    df_capai = filtered_df.copy()
-    if sel_to_fokus not in ("Semua TO", "Semua TO Terpilih"):
-        df_capai = df_capai[df_capai["nama_to"] == sel_to_fokus]
-    if df_capai.empty:
-        df_capai = filtered_df.copy()
-
-    urutan_to = urutkan_seri_to(filtered_df)
-    is_single_student = sel_siswa != "Semua Siswa"
-
-    mean_utbk = df_capai["total_utbk"].mean()
-    max_utbk = df_capai["total_utbk"].max()
-    min_utbk = df_capai["total_utbk"].min()
-    median_utbk = df_capai["total_utbk"].median()
-    best_row = df_capai.loc[df_capai["total_utbk"].idxmax()]
-
-    sub_means = {label: df_capai[col].mean() for col, label in utbk_labels.items()}
-    sub_terkuat = max(sub_means.items(), key=lambda x: x[1])
-    sub_terlemah = min(sub_means.items(), key=lambda x: x[1])
-
-    s_kat_utama = df_capai["total_utbk"].apply(kategorikan_skor)
-    kat_dominan = s_kat_utama.value_counts().idxmax()
-    jml_dominan = int(s_kat_utama.value_counts().max())
-    pct_dominan = (jml_dominan / len(df_capai) * 100) if len(df_capai) > 0 else 0
-
-    img_donut_utama = buat_chart_donut_utbk_pdf(df_capai, sel_to_fokus)
-    img_tren_utbk = buat_chart_tren_utbk_pdf(
-        filtered_df, urutan_to, utbk_labels, is_single_student, target_skor=target_skor
-    )
-
-    pdf = LaporanUTBKPDF(orientation="P", unit="mm", format="A4")
-    pdf.alias_nb_pages()
-    pdf.set_auto_page_break(auto=True, margin=15)
-    pdf.set_margins(12, 12, 12)
-
-    # --- HALAMAN 1: HEADER & RINGKASAN ---
-    pdf.add_page()
-    pdf.set_fill_color(224, 242, 254)
-    pdf.set_draw_color(186, 230, 253)
-    pdf.rect(12, 12, 186, 23, style="DF")
-
-    pdf.set_xy(16, 14.5)
-    pdf.set_font("Helvetica", "B", 14.5)
-    pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 7, pdf_text("LAPORAN EVALUASI & ANALISIS NILAI UTBK"), ln=True)
-
-    pdf.set_x(16)
-    pdf.set_font("Helvetica", "", 9.2)
-    pdf.set_text_color(51, 65, 85)
-    info_filter = (
-        f"Kategori: {sel_kategori}  |  Siswa: {sel_siswa}  |  Target UTBK: {target_skor:g}  |  "
-        f"Cakupan TO: {sel_to_fokus} ({len(df_capai)} record)"
-    )
-    pdf.cell(0, 5.5, pdf_text(info_filter), ln=True)
-    pdf.ln(6.5)
-
-    kpi_items = [
-        ("RATA-RATA UTBK", f"{mean_utbk:.2f}", f"Gap Target: {max(0.0, target_skor - mean_utbk):.2f} poin", (2, 132, 199)),
-        ("SKOR TERTINGGI", f"{max_utbk:.2f}", f"{best_row['nama'][:18]} ({best_row['nama_to']})", (5, 150, 105)),
-        ("NILAI TENGAH", f"{median_utbk:.2f}", "Median Sampel", (99, 102, 241)),
-        ("SKOR TERENDAH", f"{min_utbk:.2f}", "Batas Bawah Sampel", (217, 119, 6)),
-    ]
-    y_kpi = pdf.get_y()
-    box_w = 44.25
-    gap = 3.0
-    for idx, (lbl, val, sub, rgb) in enumerate(kpi_items):
-        bx = 12 + idx * (box_w + gap)
-        pdf.set_fill_color(246, 250, 255)
-        pdf.set_draw_color(210, 228, 248)
-        pdf.rect(bx, y_kpi, box_w, 20.5, style="DF")
-
-        pdf.set_xy(bx + 2.5, y_kpi + 2)
-        pdf.set_font("Helvetica", "B", 7)
-        pdf.set_text_color(100, 116, 139)
-        pdf.cell(box_w - 5, 3.8, pdf_text(lbl), ln=True)
-
-        pdf.set_x(bx + 2.5)
-        pdf.set_font("Helvetica", "B", 13)
-        pdf.set_text_color(*rgb)
-        pdf.cell(box_w - 5, 6.2, pdf_text(val), ln=True)
-
-        pdf.set_x(bx + 2.5)
-        pdf.set_font("Helvetica", "", 7)
-        pdf.set_text_color(71, 85, 105)
-        pdf.cell(box_w - 5, 3.8, pdf_text(sub), ln=True)
-
-    pdf.set_y(y_kpi + 24)
-
-    pdf.set_font("Helvetica", "B", 11)
-    pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 6.5, pdf_text("1. Keterangan Ringkasan Capaian & Target UTBK"), ln=True)
-
-    gap_target_pdf = target_skor - mean_utbk
-    status_target_pdf = (
-        f"masih memerlukan peningkatan sebesar {gap_target_pdf:.2f} poin untuk mencapai target {target_skor:g}."
-        if gap_target_pdf > 0
-        else f"telah melampaui target {target_skor:g} sebesar {abs(gap_target_pdf):.2f} poin."
-    )
-    ket_ringkasan = (
-        f"Berdasarkan {len(df_capai)} data evaluasi UTBK pada cakupan '{sel_to_fokus}', rata-rata skor UTBK tercatat sebesar "
-        f"{mean_utbk:.2f} (median {median_utbk:.2f}) dan {status_target_pdf} Kelompok rentang skor terbanyak berada pada interval "
-        f"{kat_dominan} sebanyak {jml_dominan} data ({pct_dominan:.1f}%). "
-        f"Sub-tes terkuat adalah {sub_terkuat[0]} ({sub_terkuat[1]:.2f}), sedangkan sub-tes yang memerlukan penguatan utama adalah "
-        f"{sub_terlemah[0]} ({sub_terlemah[1]:.2f})."
-    )
-    pdf.set_fill_color(248, 250, 252)
-    pdf.set_draw_color(203, 213, 225)
-    pdf.set_font("Helvetica", "", 9)
-    pdf.set_text_color(30, 41, 59)
-    pdf.multi_cell(186, 5.0, pdf_text(ket_ringkasan), border=1, fill=True)
-    pdf.ln(3.5)
-
-    pdf.set_font("Helvetica", "B", 11)
-    pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 6.5, pdf_text("2. Sorotan Utama: Diagram Distribusi Rata-rata Skor UTBK (Skala 50)"), ln=True)
-
-    y_img1 = pdf.get_y()
-    pdf.image(img_donut_utama, x=14, y=y_img1, w=180)
-    pdf.set_y(y_img1 + 79)
-
-    pdf.set_font("Helvetica", "I", 8.5)
-    pdf.set_text_color(71, 85, 105)
-    pdf.multi_cell(
-        186,
-        4.5,
-        pdf_text(
-            "Keterangan Diagram: Grafik donat mengelompokkan skor rata-rata UTBK siswa ke dalam interval skala 50. "
-            "Angka di bagian tengah menunjukkan nilai rata-rata keseluruhan sampel aktif."
-        ),
-    )
-    pdf.ln(2.5)
-
-    pdf.set_font("Helvetica", "B", 10)
-    pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 6, pdf_text("Sorotan Capaian Rata-rata UTBK (5 Tertinggi)"), ln=True)
-
-    top5_df = (
-        df_capai[["nama", "nis", "nama_to", "total_utbk"]]
-        .sort_values(by="total_utbk", ascending=False)
-        .head(5)
-        .reset_index(drop=True)
-    )
-    pdf.set_fill_color(228, 240, 253)
-    pdf.set_text_color(3, 105, 161)
-    pdf.set_font("Helvetica", "B", 8.5)
-    col_w_top = [12, 78, 34, 34, 28]
-    headers_top = ["No.", "Nama Siswa", "NIS", "Seri TO", "Skor UTBK"]
-    for h_txt, cw in zip(headers_top, col_w_top):
-        pdf.cell(cw, 6.5, pdf_text(h_txt), fill=True, align="R" if h_txt == "Skor UTBK" else "L")
-    pdf.ln()
-
-    pdf.set_font("Helvetica", "", 8.5)
-    for idx, r in top5_df.iterrows():
-        fill_row = idx % 2 == 1
-        pdf.set_fill_color(244, 248, 254)
-        pdf.set_text_color(30, 41, 59)
-        pdf.cell(col_w_top[0], 6.0, str(idx + 1), fill=fill_row)
-        pdf.cell(col_w_top[1], 6.0, pdf_text(r["nama"]), fill=fill_row)
-        pdf.cell(col_w_top[2], 6.0, pdf_text(r["nis"]), fill=fill_row)
-        pdf.cell(col_w_top[3], 6.0, pdf_text(r["nama_to"]), fill=fill_row)
-        pdf.set_font("Helvetica", "B", 8.5)
-        pdf.set_text_color(2, 132, 199)
-        pdf.cell(col_w_top[4], 6.0, f"{r['total_utbk']:.2f}", fill=fill_row, align="R")
-        pdf.set_font("Helvetica", "", 8.5)
-        pdf.ln()
-
-    # --- HALAMAN 2 & 3: RINCIAN 7 SUB-TES ---
-    subtest_items = list(utbk_labels.items())
-    w_card, h_card, gap_x, gap_y = 90.0, 96.0, 6.0, 5.0
-
-    pdf.add_page()
-    pdf.set_font("Helvetica", "B", 11.5)
-    pdf.set_text_color(15, 23, 42)
-    pdf.cell(
-        0,
-        6.5,
-        pdf_text(f"3. Rincian Diagram & Tabel Sorotan 7 Sub-tes UTBK (Bagian 1/2) - {sel_to_fokus}"),
-        ln=True,
-    )
-    pdf.set_font("Helvetica", "", 8.5)
-    pdf.set_text_color(71, 85, 105)
-    pdf.cell(
-        0,
-        5,
-        pdf_text("Setiap kartu memuat diagram donat sebaran skor skala 50, nilai rata-rata sub-tes, serta 5 capaian tertinggi."),
-        ln=True,
-    )
-    pdf.ln(2)
-
-    y_grid_start = pdf.get_y()
-    for idx in range(4):
-        col_db, label_sub = subtest_items[idx]
-        xc = 12.0 + (idx % 2) * (w_card + gap_x)
-        yc = y_grid_start + (idx // 2) * (h_card + gap_y)
-        gambar_kartu_subtes_pdf(pdf, xc, yc, w_card, h_card, idx + 1, label_sub, col_db, df_capai)
-
-    pdf.add_page()
-    pdf.set_font("Helvetica", "B", 11.5)
-    pdf.set_text_color(15, 23, 42)
-    pdf.cell(
-        0,
-        6.5,
-        pdf_text(f"3. Rincian Diagram & Tabel Sorotan 7 Sub-tes UTBK (Bagian 2/2) - {sel_to_fokus}"),
-        ln=True,
-    )
-    pdf.ln(1.5)
-
-    y_grid_start2 = pdf.get_y()
-    for idx in range(4, 7):
-        local_idx = idx - 4
-        col_db, label_sub = subtest_items[idx]
-        xc = 12.0 + (local_idx % 2) * (w_card + gap_x)
-        yc = y_grid_start2 + (local_idx // 2) * (h_card + gap_y)
-        gambar_kartu_subtes_pdf(pdf, xc, yc, w_card, h_card, idx + 1, label_sub, col_db, df_capai)
-
-    x_note = 12.0 + (w_card + gap_x)
-    y_note = y_grid_start2 + (h_card + gap_y)
-    pdf.set_fill_color(246, 250, 255)
-    pdf.set_draw_color(186, 230, 253)
-    pdf.rect(x_note, y_note, w_card, h_card, style="DF")
-
-    pdf.set_xy(x_note + 3.5, y_note + 3.5)
-    pdf.set_font("Helvetica", "B", 9.5)
-    pdf.set_text_color(3, 105, 161)
-    pdf.cell(w_card - 7, 6, pdf_text("Keterangan Analisis 7 Sub-tes UTBK"), ln=True)
-
-    selisih_sub = sub_terkuat[1] - sub_terlemah[1]
-    narasi_sub = (
-        f"1. Bidang Terkuat:\n"
-        f"{sub_terkuat[0]} dengan rata-rata {sub_terkuat[1]:.2f}.\n\n"
-        f"2. Bidang Perlu Penguatan:\n"
-        f"{sub_terlemah[0]} dengan rata-rata {sub_terlemah[1]:.2f}.\n\n"
-        f"3. Kesenjangan Antar Sub-tes:\n"
-        f"Selisih antara sub-tes tertinggi dan terendah mencapai {selisih_sub:.2f} poin.\n\n"
-        f"4. Target Skor UTBK ({target_skor:g}):\n"
-        f"Rata-rata saat ini {mean_utbk:.2f} "
-        f"({'kurang ' + f'{gap_target_pdf:.2f}' if gap_target_pdf > 0 else 'surplus ' + f'{abs(gap_target_pdf):.2f}'} poin dari target)."
-    )
-    pdf.set_xy(x_note + 3.5, y_note + 11)
-    pdf.set_font("Helvetica", "", 8.2)
-    pdf.set_text_color(30, 41, 59)
-    pdf.multi_cell(w_card - 7, 4.6, pdf_text(narasi_sub))
-
-    # --- HALAMAN 4: TABEL SKALA 50 & GRAFIK TREN ---
-    pdf.add_page()
-    pdf.set_font("Helvetica", "B", 11.5)
-    pdf.set_text_color(15, 23, 42)
-    pdf.cell(
-        0,
-        6.5,
-        pdf_text(f"4. Tabel Ringkasan Ketercapaian Skala 50 (Rata-rata & 7 Sub-tes) - {sel_to_fokus}"),
-        ln=True,
-    )
-    pdf.set_font("Helvetica", "", 8.2)
-    pdf.set_text_color(71, 85, 105)
-    pdf.cell(0, 4.8, pdf_text("Format sel: Jumlah Data (Persentase dari total sampel)."), ln=True)
-    pdf.ln(1.5)
-
-    col_w_mat = [41.0] + [14.5] * len(URUTAN_KATEGORI)
-    headers_mat = ["Sub-tes / Kategori"] + [k.replace("≥", ">=") for k in URUTAN_KATEGORI]
-
-    pdf.set_fill_color(228, 240, 253)
-    pdf.set_text_color(3, 105, 161)
-    pdf.set_font("Helvetica", "B", 6.6)
-    for idx_h, (h_txt, cw) in enumerate(zip(headers_mat, col_w_mat)):
-        pdf.cell(cw, 6.2, pdf_text(h_txt), fill=True, align="L" if idx_h == 0 else "R")
-    pdf.ln()
-
-    ringkasan_items = [("total_utbk", "Rata-rata UTBK")] + list(utbk_labels.items())
-    for idx_r, (col_db, label_sub) in enumerate(ringkasan_items):
-        fill_r = idx_r % 2 == 1
-        pdf.set_fill_color(244, 248, 254)
-        vc = df_capai[col_db].apply(kategorikan_skor).value_counts()
-
-        pdf.set_font("Helvetica", "B" if idx_r == 0 else "", 6.8)
-        pdf.set_text_color(2, 132, 199) if idx_r == 0 else pdf.set_text_color(15, 23, 42)
-        pdf.cell(col_w_mat[0], 5.8, pdf_text(label_sub[:24]), fill=fill_r)
-
-        pdf.set_font("Helvetica", "", 6.4)
-        pdf.set_text_color(30, 41, 59)
-        for kat, cw in zip(URUTAN_KATEGORI, col_w_mat[1:]):
-            jml = int(vc.get(kat, 0))
-            pct = (jml / len(df_capai) * 100) if len(df_capai) > 0 else 0
-            pdf.cell(cw, 5.8, f"{jml} ({pct:.0f}%)" if jml > 0 else "0 (0%)", fill=fill_r, align="R")
-        pdf.ln()
-
-    pdf.ln(5)
-    pdf.set_font("Helvetica", "B", 11.5)
-    pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 6.5, pdf_text("5. Grafik Tren Perkembangan Skor UTBK Antar Seri TO vs Target"), ln=True)
-
-    y_img_tren = pdf.get_y()
-    pdf.image(img_tren_utbk, x=13, y=y_img_tren, w=182)
-    pdf.set_y(y_img_tren + 118)
-
-    if len(urutan_to) >= 2:
-        to_awal, to_akhir = urutan_to[0], urutan_to[-1]
-        to_prev = urutan_to[-2]
-        skor_awal = filtered_df[filtered_df["nama_to"] == to_awal]["total_utbk"].mean()
-        skor_prev = filtered_df[filtered_df["nama_to"] == to_prev]["total_utbk"].mean()
-        skor_akhir = filtered_df[filtered_df["nama_to"] == to_akhir]["total_utbk"].mean()
-        delta_total = skor_akhir - skor_awal
-        delta_prev = skor_akhir - skor_prev
-        arah = "kenaikan" if delta_total > 0 else ("penurunan" if delta_total < 0 else "stabilitas")
-        ket_tren = (
-            f"Perbandingan TO: Dari {to_awal} ({skor_awal:.2f}) hingga {to_akhir} ({skor_akhir:.2f}) tercatat {arah} kumulatif "
-            f"{abs(delta_total):.2f} poin ({delta_total:+.2f}), dan dibanding {to_prev} ({skor_prev:.2f}) berubah sebesar "
-            f"{delta_prev:+.2f} poin. Garis hijau putus-putus menandai target UTBK ({target_skor:g})."
-        )
-    else:
-        ket_tren = (
-            f"Keterangan Tren UTBK: Saat ini data tersedia untuk 1 seri evaluasi ({urutan_to[0]}). "
-            f"Garis hijau putus-putus menandai target UTBK ({target_skor:g})."
-        )
-
-    pdf.set_fill_color(248, 250, 252)
-    pdf.set_draw_color(203, 213, 225)
-    pdf.set_font("Helvetica", "", 8.6)
-    pdf.set_text_color(30, 41, 59)
-    pdf.multi_cell(186, 4.7, pdf_text(ket_tren), border=1, fill=True)
-
-    # --- HALAMAN 5: DAFTAR CAPAIAN LENGKAP ---
-    pdf.add_page()
-    pdf.set_font("Helvetica", "B", 11.5)
-    pdf.set_text_color(15, 23, 42)
-    pdf.cell(
-        0,
-        6.5,
-        pdf_text(f"6. Daftar Capaian Skor UTBK Lengkap (Rata-rata & 7 Sub-tes) - {sel_to_fokus}"),
-        ln=True,
-    )
-    pdf.set_font("Helvetica", "", 8.3)
-    pdf.set_text_color(71, 85, 105)
-    pdf.cell(0, 4.8, pdf_text("Diurutkan berdasarkan Rata-rata Skor UTBK tertinggi ke terendah."), ln=True)
-    pdf.ln(1.5)
-
-    df_lampiran = df_capai.sort_values(by="total_utbk", ascending=False).reset_index(drop=True)
-    col_w_lamp = [9, 44, 19, 22, 11.5, 11.5, 11.5, 11.5, 12.5, 12.5, 11.5, 19.0]
-    headers_lamp = ["No", "Nama Siswa", "NIS", "Seri TO", "PU", "PK", "PPU", "PBM", "L.Ind", "L.Ing", "PM", "Rata2"]
-
-    def cetak_header_lampiran() -> None:
-        pdf.set_fill_color(228, 240, 253)
-        pdf.set_text_color(3, 105, 161)
-        pdf.set_font("Helvetica", "B", 7.4)
-        for h_txt, cw in zip(headers_lamp, col_w_lamp):
-            align_h = "R" if h_txt not in ("No", "Nama Siswa", "NIS", "Seri TO") else "L"
-            pdf.cell(cw, 6.2, pdf_text(h_txt), fill=True, align=align_h)
-        pdf.ln()
-
-    cetak_header_lampiran()
-
-    for idx, r in df_lampiran.iterrows():
-        if pdf.get_y() > 272:
-            pdf.add_page()
-            cetak_header_lampiran()
-
-        fill_row = idx % 2 == 1
-        pdf.set_fill_color(244, 248, 254)
-        pdf.set_font("Helvetica", "", 7.4)
-        pdf.set_text_color(30, 41, 59)
-
-        pdf.cell(col_w_lamp[0], 5.6, str(idx + 1), fill=fill_row)
-        pdf.cell(col_w_lamp[1], 5.6, pdf_text(r["nama"][:24]), fill=fill_row)
-        pdf.cell(col_w_lamp[2], 5.6, pdf_text(r["nis"][:10]), fill=fill_row)
-        pdf.cell(col_w_lamp[3], 5.6, pdf_text(r["nama_to"][:12]), fill=fill_row)
-        for idx_c, col_sub in enumerate(SUB_UTBK_COLS, start=4):
-            pdf.cell(col_w_lamp[idx_c], 5.6, f"{r[col_sub]:g}", fill=fill_row, align="R")
-
-        pdf.set_font("Helvetica", "B", 7.4)
-        pdf.set_text_color(2, 132, 199)
-        pdf.cell(col_w_lamp[11], 5.6, f"{r['total_utbk']:.2f}", fill=fill_row, align="R")
-        pdf.ln()
-
-    # --- HALAMAN 6: REKAP PERINGKAT PER SUB-TES ---
-    pdf.add_page()
-    pdf.set_font("Helvetica", "B", 11.5)
-    pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 6.5, pdf_text(f"7. Rekapitulasi Peringkat Lengkap per Sub-tes UTBK - {sel_to_fokus}"), ln=True)
-    pdf.set_font("Helvetica", "", 8.3)
-    pdf.set_text_color(71, 85, 105)
-    pdf.cell(0, 4.8, pdf_text("Daftar lengkap peringkat siswa pada masing-masing dari 7 sub-tes UTBK."), ln=True)
-    pdf.ln(3)
-
-    cw_pair = [8.5, 45.5, 22.0, 14.0]
-    for pair_idx in range(0, len(subtest_items), 2):
-        left_col_db, left_label = subtest_items[pair_idx]
-        left_df = (
-            df_capai[["nama", "nama_to", left_col_db]]
-            .sort_values(by=left_col_db, ascending=False)
-            .reset_index(drop=True)
-        )
-
-        has_right = (pair_idx + 1) < len(subtest_items)
-        if has_right:
-            right_col_db, right_label = subtest_items[pair_idx + 1]
-            right_df = (
-                df_capai[["nama", "nama_to", right_col_db]]
-                .sort_values(by=right_col_db, ascending=False)
-                .reset_index(drop=True)
-            )
-        else:
-            right_col_db, right_label, right_df = "", "", pd.DataFrame()
-
-        if pdf.get_y() > 245:
-            pdf.add_page()
-
-        def cetak_judul_dan_header_pasangan() -> None:
-            y_hdr = pdf.get_y()
-            pdf.set_xy(12.0, y_hdr)
-            pdf.set_font("Helvetica", "B", 9.0)
-            pdf.set_text_color(15, 23, 42)
-            pdf.cell(90.0, 5.5, pdf_text(f"Rekap {left_label}"))
-
-            if has_right:
-                pdf.set_xy(108.0, y_hdr)
-                pdf.cell(90.0, 5.5, pdf_text(f"Rekap {right_label}"))
-
-            y_th = y_hdr + 5.8
-            pdf.set_fill_color(228, 240, 253)
-            pdf.set_text_color(3, 105, 161)
-            pdf.set_font("Helvetica", "B", 7.2)
-
-            pdf.set_xy(12.0, y_th)
-            for h_txt, w_c in zip(["No.", "Nama Siswa", "Seri TO", "Skor"], cw_pair):
-                pdf.cell(w_c, 5.8, h_txt, fill=True, align="R" if h_txt == "Skor" else "L")
-
-            if has_right:
-                pdf.set_xy(108.0, y_th)
-                for h_txt, w_c in zip(["No.", "Nama Siswa", "Seri TO", "Skor"], cw_pair):
-                    pdf.cell(w_c, 5.8, h_txt, fill=True, align="R" if h_txt == "Skor" else "L")
-
-            pdf.set_y(y_th + 5.8)
-
-        cetak_judul_dan_header_pasangan()
-
-        max_rows = max(len(left_df), len(right_df))
-        for r_i in range(max_rows):
-            if pdf.get_y() > 272:
-                pdf.add_page()
-                cetak_judul_dan_header_pasangan()
-
-            y_row = pdf.get_y()
-            fill_r = r_i % 2 == 1
-            pdf.set_fill_color(244, 248, 254)
-
-            if r_i < len(left_df):
-                rl = left_df.iloc[r_i]
-                pdf.set_xy(12.0, y_row)
-                pdf.set_font("Helvetica", "", 7.2)
-                pdf.set_text_color(30, 41, 59)
-                pdf.cell(cw_pair[0], 5.4, str(r_i + 1), fill=fill_r)
-                pdf.cell(cw_pair[1], 5.4, pdf_text(rl["nama"][:25]), fill=fill_r)
-                pdf.cell(cw_pair[2], 5.4, pdf_text(rl["nama_to"][:12]), fill=fill_r)
-                pdf.set_font("Helvetica", "B", 7.2)
-                pdf.set_text_color(2, 132, 199)
-                pdf.cell(cw_pair[3], 5.4, f"{round(rl[left_col_db], 2):g}", fill=fill_r, align="R")
-
-            if has_right and r_i < len(right_df):
-                rr = right_df.iloc[r_i]
-                pdf.set_xy(108.0, y_row)
-                pdf.set_font("Helvetica", "", 7.2)
-                pdf.set_text_color(30, 41, 59)
-                pdf.cell(cw_pair[0], 5.4, str(r_i + 1), fill=fill_r)
-                pdf.cell(cw_pair[1], 5.4, pdf_text(rr["nama"][:25]), fill=fill_r)
-                pdf.cell(cw_pair[2], 5.4, pdf_text(rr["nama_to"][:12]), fill=fill_r)
-                pdf.set_font("Helvetica", "B", 7.2)
-                pdf.set_text_color(2, 132, 199)
-                pdf.cell(cw_pair[3], 5.4, f"{round(rr[right_col_db], 2):g}", fill=fill_r, align="R")
-
-            pdf.set_y(y_row + 5.4)
-        pdf.ln(5)
-
-    # --- BAB 8: EVALUASI PERBANDINGAN ANTAR TO & PROYEKSI TARGET ---
-    if sertakan_perbandingan and urutan_to:
-        pdf.add_page()
-        to_utama = eval_to_utama if (eval_to_utama in urutan_to) else urutan_to[-1]
-        idx_u = urutan_to.index(to_utama)
-        to_sebelumnya = urutan_to[:idx_u]
-
-        if len(urutan_to) >= 2:
-            if eval_to_pembanding == "Rata-rata Semua TO Sebelumnya" and to_sebelumnya:
-                df_base = filtered_df[filtered_df["nama_to"].isin(to_sebelumnya)]
-                label_base = f"Rata-rata {len(to_sebelumnya)} TO Sebelumnya"
-            elif eval_to_pembanding in urutan_to and eval_to_pembanding != to_utama:
-                df_base = filtered_df[filtered_df["nama_to"] == eval_to_pembanding]
-                label_base = eval_to_pembanding
-            else:
-                fallback_cmp = (
-                    to_sebelumnya[-1]
-                    if to_sebelumnya
-                    else [t for t in urutan_to if t != to_utama][-1]
-                )
-                df_base = filtered_df[filtered_df["nama_to"] == fallback_cmp]
-                label_base = fallback_cmp
-            has_cmp = not df_base.empty
-        else:
-            df_base = pd.DataFrame()
-            label_base = "-"
-            has_cmp = False
-
-        df_cur = filtered_df[filtered_df["nama_to"] == to_utama]
-        skor_cur = float(df_cur["total_utbk"].mean())
-        skor_base = float(df_base["total_utbk"].mean()) if has_cmp else skor_cur
-        delta_u = skor_cur - skor_base
-        pct_u = (delta_u / skor_base * 100.0) if (has_cmp and skor_base > 0) else 0.0
-
-        seri_hist = [
-            float(filtered_df[filtered_df["nama_to"] == t]["total_utbk"].mean())
-            for t in urutan_to[: idx_u + 1]
-        ]
-        avg_growth = (seri_hist[-1] - seri_hist[0]) / (len(seri_hist) - 1) if len(seri_hist) >= 2 else 0.0
-
-        sisa_to_valid = max(1, int(sisa_to_target))
-        gap_u = target_skor - skor_cur
-        req_per_to = max(0.0, gap_u) / float(sisa_to_valid)
-
-        pdf.set_font("Helvetica", "B", 11.5)
-        pdf.set_text_color(15, 23, 42)
-        pdf.cell(0, 6.5, pdf_text(f"8. Evaluasi Perbandingan Antar TO & Proyeksi Target ({to_utama})"), ln=True)
-
-        if gap_u <= 0:
-            ket_target = f"Target {target_skor:g} telah tercapai (surplus +{abs(gap_u):.2f} poin)."
-        else:
-            est_seri = (
-                f"+/- {math.ceil(gap_u / avg_growth)} seri TO lagi"
-                if avg_growth > 0.05
-                else "perlu akselerasi sub-tes prioritas"
-            )
-            ket_target = (
-                f"Masih memerlukan +{gap_u:.2f} poin untuk mencapai target {target_skor:g}, "
-                f"atau rata-rata +{req_per_to:.2f} poin per seri dalam {sisa_to_valid} sisa TO ({est_seri})."
-            )
-
-        ket_cmp = (
-            f"Evaluasi Utama: {to_utama} (Rata-rata {skor_cur:.2f})"
-            + (
-                f" dibandingkan dengan {label_base} ({skor_base:.2f}) mengalami perubahan {delta_u:+.2f} poin ({pct_u:+.1f}%). "
-                if has_cmp
-                else ". "
-            )
-            + f"Laju historis lintas {len(seri_hist)} TO: {avg_growth:+.2f} poin/TO. {ket_target}"
-        )
-        pdf.set_fill_color(248, 250, 252)
-        pdf.set_draw_color(203, 213, 225)
-        pdf.set_font("Helvetica", "", 8.6)
-        pdf.set_text_color(30, 41, 59)
-        pdf.multi_cell(186, 4.8, pdf_text(ket_cmp), border=1, fill=True)
-        pdf.ln(3)
-
-        img_cmp_pdf = buat_chart_perbandingan_to_pdf(
-            df_cur, df_base, to_utama, label_base, has_cmp, utbk_labels, target_skor
-        )
-        y_img_cmp = pdf.get_y()
-        pdf.image(img_cmp_pdf, x=13, y=y_img_cmp, w=182)
-        pdf.set_y(y_img_cmp + 72)
-
-        pdf.set_font("Helvetica", "B", 9.5)
-        pdf.set_text_color(15, 23, 42)
-        pdf.cell(0, 6, pdf_text("Tabel Detail Perbandingan Sub-tes & Kebutuhan Poin Target"), ln=True)
-
-        cw_cmp = [48.0, 21.0, 21.0, 19.0, 17.0, 17.0, 21.0, 22.0]
-        hdr_cmp = ["Komponen / Sub-tes", "Pembanding", "Evaluasi", "Delta", "Ubah %", "Target", "Gap Target", "Wajib/TO"]
-
-        pdf.set_fill_color(228, 240, 253)
-        pdf.set_text_color(3, 105, 161)
-        pdf.set_font("Helvetica", "B", 7.2)
-        for idx_h, (h_txt, cw) in enumerate(zip(hdr_cmp, cw_cmp)):
-            pdf.cell(cw, 6.0, pdf_text(h_txt), fill=True, align="L" if idx_h == 0 else "R")
-        pdf.ln()
-
-        baris_cmp_pdf = [("total_utbk", "RATA-RATA SKOR UTBK")] + list(utbk_labels.items())
-        for idx_r, (col_db, label_sub) in enumerate(baris_cmp_pdf):
-            fill_r = idx_r % 2 == 1
-            pdf.set_fill_color(244, 248, 254)
-            v_c = float(df_cur[col_db].mean())
-            v_b = float(df_base[col_db].mean()) if has_cmp else v_c
-            d_s = v_c - v_b
-            p_s = (d_s / v_b * 100.0) if (has_cmp and v_b > 0) else 0.0
-            g_s = target_skor - v_c
-            w_s = max(0.0, g_s) / float(sisa_to_valid)
-
-            is_tot = idx_r == 0
-            pdf.set_font("Helvetica", "B" if is_tot else "", 7.3)
-            pdf.set_text_color(2, 132, 199) if is_tot else pdf.set_text_color(30, 41, 59)
-            pdf.cell(cw_cmp[0], 5.8, pdf_text(label_sub[:28]), fill=fill_r)
-
-            pdf.set_font("Helvetica", "B" if is_tot else "", 7.3)
-            pdf.set_text_color(30, 41, 59)
-            pdf.cell(cw_cmp[1], 5.8, f"{v_b:.2f}" if has_cmp else "-", fill=fill_r, align="R")
-            pdf.cell(cw_cmp[2], 5.8, f"{v_c:.2f}", fill=fill_r, align="R")
-            pdf.cell(cw_cmp[3], 5.8, f"{d_s:+.2f}" if has_cmp else "-", fill=fill_r, align="R")
-            pdf.cell(cw_cmp[4], 5.8, f"{p_s:+.1f}%" if has_cmp else "-", fill=fill_r, align="R")
-            pdf.cell(cw_cmp[5], 5.8, f"{target_skor:g}", fill=fill_r, align="R")
-            pdf.cell(cw_cmp[6], 5.8, f"+{abs(g_s):.2f}" if g_s <= 0 else f"-{g_s:.2f}", fill=fill_r, align="R")
-            pdf.cell(cw_cmp[7], 5.8, f"+{w_s:.2f}" if g_s > 0 else "Tercapai", fill=fill_r, align="R")
-            pdf.ln()
-
-    # --- BAB 9: HASIL ANALISIS & STRATEGI BELAJAR GEMINI AI ---
-    if hasil_analisis_ai and hasil_analisis_ai.strip():
-        pdf.add_page()
-        nomor_bab_ai = "9" if (sertakan_perbandingan and urutan_to) else "8"
-        pdf.set_font("Helvetica", "B", 11.5)
-        pdf.set_text_color(15, 23, 42)
-        pdf.cell(
-            0,
-            6.5,
-            pdf_text(f"{nomor_bab_ai}. Analisis Cerdas & Rekomendasi Strategi Belajar (Gemini AI)"),
-            ln=True,
-        )
-        pdf.set_font("Helvetica", "I", 8.3)
-        pdf.set_text_color(71, 85, 105)
-        pdf.cell(
-            0,
-            4.8,
-            pdf_text("Evaluasi strategis berdasarkan tren capaian skor, sub-tes prioritas, dan target UTBK."),
-            ln=True,
-        )
-        pdf.ln(2.5)
-        tulis_markdown_ke_pdf(pdf, hasil_analisis_ai)
-
-    return bytes(pdf.output())
-
-
-# ==============================================================================
-# 8. INTEGRASI GEMINI AI UNTUK EVALUASI & STRATEGI BELAJAR
-# ==============================================================================
-def get_gemini_api_key() -> str:
-    key_db = get_setting("gemini_api_key", "").strip()
-    if key_db:
-        return key_db
-    try:
-        key_secret = str(st.secrets.get("GEMINI_API_KEY", "")).strip()
-        if key_secret:
-            return key_secret
-    except Exception:
-        pass
-    return os.environ.get("GEMINI_API_KEY", "").strip()
-
-
-def _ekstrak_model_dari_client(client: genai.Client) -> list[str]:
-    model_valid: list[str] = []
-    kata_kunci_non_teks = (
-        "embedding",
-        "imagen",
-        "veo",
-        "lyria",
-        "aqa",
-        "tts",
-        "bisociative",
-        "robotics",
-        "live",
-        "transcribe",
-        "native-audio",
-        "image",
-        "computer-use",
-        "deep-research",
-    )
-    for m in client.models.list():
-        raw_name = getattr(m, "name", "") or ""
-        clean_name = raw_name.replace("models/", "", 1).strip()
-        if not clean_name:
-            continue
-
-        low_name = clean_name.lower()
-        if low_name in MODEL_KUOTA_NOL:
-            continue
-        if any(k in low_name for k in kata_kunci_non_teks):
-            continue
-
-        actions = getattr(m, "supported_actions", None) or getattr(
-            m, "supported_generation_methods", None
-        )
-        if actions is not None and "generateContent" not in actions:
-            continue
-
-        if clean_name not in model_valid:
-            model_valid.append(clean_name)
-    return model_valid
-
-
-@st.cache_data(ttl=300, show_spinner=False)
-def _fetch_daftar_model_cached(key_hash: str, api_key: str) -> tuple[list[str], str | None]:
-    if not api_key:
-        return GEMINI_MODEL_OPTIONS.copy(), None
-
-    hasil_gabungan: list[str] = []
-    last_err: str | None = None
-
-    klien_opsi = [
-        lambda: genai.Client(api_key=api_key),
-        lambda: genai.Client(api_key=api_key, http_options={"api_version": "v1beta"}),
-    ]
-    for buat_client in klien_opsi:
-        try:
-            client = buat_client()
-            for nama_m in _ekstrak_model_dari_client(client):
-                if nama_m not in hasil_gabungan:
-                    hasil_gabungan.append(nama_m)
-            if hasil_gabungan:
-                break
-        except Exception as e:
-            last_err = str(e)
-
-    # Gabungkan daftar prioritas berkuota aktif dengan hasil filter models.list()
-    terurut: list[str] = list(GEMINI_MODEL_OPTIONS)
-    for m in hasil_gabungan:
-        if m.lower() not in MODEL_KUOTA_NOL and m not in terurut:
-            terurut.append(m)
-
-    return terurut, last_err
-
-
-def get_daftar_model_gemini_tersedia() -> tuple[list[str], str | None]:
-    api_key = get_gemini_api_key()
-    if not api_key:
-        return GEMINI_MODEL_OPTIONS.copy(), None
-    key_hash = hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:16]
-    return _fetch_daftar_model_cached(key_hash, api_key)
-
-
-def ringkas_data_untuk_gemini(
-    filtered_df: pd.DataFrame,
-    utbk_labels: dict[str, str],
-    sel_siswa: str,
-    sel_kategori: str,
-    target_skor: float,
-) -> str:
-    if filtered_df.empty:
-        return "Tidak ada data tersedia."
-
-    urutan_to = urutkan_seri_to(filtered_df)
-    order_map = {str(s): idx for idx, s in enumerate(urutan_to)}
-
-    mean_total = float(filtered_df["total_utbk"].mean())
-    max_total = float(filtered_df["total_utbk"].max())
-    min_total = float(filtered_df["total_utbk"].min())
-    gap_target = target_skor - mean_total
-
-    best_rec = filtered_df.loc[filtered_df["total_utbk"].idxmax()]
-    worst_rec = filtered_df.loc[filtered_df["total_utbk"].idxmin()]
-
-    baris_tren = [
-        f"- {seri}: Rata-rata {filtered_df[filtered_df['nama_to'] == seri]['total_utbk'].mean():.2f} "
-        f"({len(filtered_df[filtered_df['nama_to'] == seri])} data)"
-        for seri in urutan_to
-    ]
-
-    baris_kategori = []
-    for kat_val, grp_kat in filtered_df.groupby("kategori"):
-        baris_kategori.append(
-            f"- {kat_val} ({grp_kat['nama'].nunique()} siswa, {len(grp_kat)} record): "
-            f"Rata2 Total={grp_kat['total_utbk'].mean():.2f} | "
-            f"PU={grp_kat['utbk_pu'].mean():.1f}, PK={grp_kat['utbk_pk'].mean():.1f}, "
-            f"PPU={grp_kat['utbk_ppu'].mean():.1f}, PBM={grp_kat['utbk_pbm'].mean():.1f}, "
-            f"Lit.Indo={grp_kat['utbk_lit_indo'].mean():.1f}, Lit.Ing={grp_kat['utbk_lit_ing'].mean():.1f}, "
-            f"PM={grp_kat['utbk_pm'].mean():.1f}"
-        )
-
-    to_terakhir = urutan_to[-1]
-    df_last = filtered_df[filtered_df["nama_to"] == to_terakhir]
-    baris_subtes = []
-    baris_top_subtes = []
-
-    for col_db, label_sub in utbk_labels.items():
-        if col_db not in filtered_df.columns:
-            continue
-        mean_last = float(df_last[col_db].mean())
-        mean_all = float(filtered_df[col_db].mean())
-        baris_subtes.append(
-            f"- {label_sub}: TO Terakhir ({to_terakhir}) = {mean_last:.2f} | Rata-rata Semua TO = {mean_all:.2f}"
-        )
-
-        top5_rekor = filtered_df.sort_values(by=col_db, ascending=False).head(5)
-        list_rekor = [
-            f"{i}. {r['nama']} ({r['nama_to']}: {round(float(r[col_db]), 2):g})"
-            for i, (_, r) in enumerate(top5_rekor.iterrows(), start=1)
-        ]
-
-        top3_avg = (
-            filtered_df.groupby("nama", as_index=False)[col_db]
-            .mean()
-            .sort_values(by=col_db, ascending=False)
-            .head(3)
-        )
-        list_avg = [
-            f"{r['nama']} (rata2 {float(r[col_db]):.2f})"
-            for _, r in top3_avg.iterrows()
-        ]
-
-        baris_top_subtes.append(
-            f"- {label_sub}:\n"
-            f"  * Rekor Tertinggi: {', '.join(list_rekor)}\n"
-            f"  * Rata-rata Siswa Tertinggi: {', '.join(list_avg)}"
-        )
-
-    baris_progres_siswa = []
-    for (nis_val, nama_val), grp_s in filtered_df.groupby(["nis", "nama"]):
-        grp_sorted = grp_s.copy()
-        grp_sorted["_ord"] = grp_sorted["nama_to"].astype(str).map(lambda x: order_map.get(x, 999))
-        grp_sorted = grp_sorted.sort_values("_ord")
-
-        skor_awal = float(grp_sorted.iloc[0]["total_utbk"])
-        skor_akhir = float(grp_sorted.iloc[-1]["total_utbk"])
-        delta_s = skor_akhir - skor_awal
-        jejak = " -> ".join(
-            f"{r['nama_to']}:{float(r['total_utbk']):.1f}" for _, r in grp_sorted.iterrows()
-        )
-        baris_progres_siswa.append(
-            f"- {nama_val} ({nis_val}): Rata2={grp_sorted['total_utbk'].mean():.2f}, "
-            f"Perubahan Awal->Akhir={delta_s:+.2f} [{jejak}]"
-        )
-
-    df_raw_sorted = filtered_df.copy()
-    df_raw_sorted["_ord"] = df_raw_sorted["nama_to"].astype(str).map(lambda x: order_map.get(x, 999))
-    df_raw_sorted = df_raw_sorted.sort_values(["_ord", "total_utbk"], ascending=[True, False])
-
-    batas_record = 120
-    df_kirim = df_raw_sorted.head(batas_record)
-    baris_mentah = [
-        f"{r['nama']} | {r['nis']} | {r['kategori']} | {r['nama_to']} | "
-        f"PU={r['utbk_pu']:g}, PK={r['utbk_pk']:g}, PPU={r['utbk_ppu']:g}, PBM={r['utbk_pbm']:g}, "
-        f"L.Ind={r['utbk_lit_indo']:g}, L.Ing={r['utbk_lit_ing']:g}, PM={r['utbk_pm']:g} | "
-        f"Rata2={float(r['total_utbk']):.2f}"
-        for _, r in df_kirim.iterrows()
-    ]
-    catatan_potong = (
-        f" (ditampilkan {batas_record} teratas dari {len(df_raw_sorted)} record)"
-        if len(df_raw_sorted) > batas_record
-        else f" (total {len(df_raw_sorted)} record lengkap)"
-    )
-
-    konteks_subjek = (
-        f"Individu Siswa: {sel_siswa}"
-        if sel_siswa != "Semua Siswa"
-        else f"Kelompok / Kelas ({filtered_df['nama'].nunique()} siswa, total {len(filtered_df)} record)"
-    )
-
-    return (
-        f"Subjek Evaluasi: {konteks_subjek}\n"
-        f"Kategori Filter: {sel_kategori}\n"
-        f"Target Skor UTBK: {target_skor:g}\n"
-        f"Statistik Keseluruhan: Rata-rata = {mean_total:.2f}, "
-        f"Tertinggi = {max_total:.2f} ({best_rec['nama']} - {best_rec['nama_to']}), "
-        f"Terendah = {min_total:.2f} ({worst_rec['nama']} - {worst_rec['nama_to']}), "
-        f"Selisih ke Target = {gap_target:+.2f} poin\n\n"
-        f"Perkembangan Antar Seri TO:\n{chr(10).join(baris_tren)}\n\n"
-        f"Perbandingan per Kategori Peserta:\n{chr(10).join(baris_kategori)}\n\n"
-        f"Rata-rata Skor Sub-tes UTBK:\n{chr(10).join(baris_subtes)}\n\n"
-        f"Sorotan Peraih Skor Tertinggi per Sub-tes (Data Diagram):\n{chr(10).join(baris_top_subtes)}\n\n"
-        f"Jejak Perkembangan & Konsistensi Tiap Siswa:\n{chr(10).join(baris_progres_siswa)}\n\n"
-        f"Dataset Mentah Lengkap Per Record{catatan_potong}:\n{chr(10).join(baris_mentah)}"
-    ).strip()
-
-
-def _is_fatal_auth_error(err_str: str) -> bool:
-    up = err_str.upper()
-    kata_fatal = (
-        "API_KEY_INVALID",
-        "API KEY NOT VALID",
-        "PERMISSION_DENIED",
-        "INVALID_ARGUMENT",
-        "401",
-        "403",
-    )
-    return any(k in up for k in kata_fatal)
-
-
-def _is_transient_or_fallback_error(err_str: str) -> bool:
-    up = err_str.upper()
-    kata_lanjut = (
-        "503",
-        "UNAVAILABLE",
-        "HIGH DEMAND",
-        "OVERLOADED",
-        "429",
-        "RESOURCE_EXHAUSTED",
-        "QUOTA",
-        "500",
-        "502",
-        "504",
-        "DEADLINE_EXCEEDED",
-        "TIMEOUT",
-        "NOT_FOUND",
-        "404",
-        "NO LONGER AVAILABLE",
-        "NOT SUPPORTED",
-    )
-    return any(k in up for k in kata_lanjut)
-
-
-def _ringkas_kode_error(err_str: str) -> str:
-    up = err_str.upper()
-    if "503" in up or "UNAVAILABLE" in up or "HIGH DEMAND" in up:
-        return "503 Server Sibuk"
-    if "429" in up or "RESOURCE_EXHAUSTED" in up or "QUOTA" in up:
-        return "429 Batas Kuota"
-    if "404" in up or "NOT_FOUND" in up or "NO LONGER AVAILABLE" in up:
-        return "404 Tidak Tersedia"
-    if "504" in up or "TIMEOUT" in up or "DEADLINE_EXCEEDED" in up:
-        return "504 Timeout"
-    return err_str[:90]
-
-
-def generate_analisis_gemini(
-    ringkasan_statistik: str,
-    sel_siswa: str,
-    target_skor: float,
-    catatan_tambahan: str = "",
-    model_name: str = "",
-    paksa_laporan_formal: bool = False,
-) -> tuple[str | None, str | None, str | None]:
-    api_key = get_gemini_api_key()
-    if not api_key:
-        return (
-            None,
-            "API Key Gemini belum diatur. Silakan isi di menu Admin (Kelola Akun User) atau Streamlit Secrets.",
-            None,
-        )
-
-    pertanyaan_user = "" if paksa_laporan_formal else catatan_tambahan.strip()
-
-    if pertanyaan_user:
-        subjek_konteks = (
-            f"siswa **{sel_siswa}**"
-            if sel_siswa != "Semua Siswa"
-            else "kelompok/kelas sesuai filter aktif di dashboard"
-        )
-        prompt = (
-            f"Anda adalah Konsultan Akademik, Analis Data UTBK SNBT, dan Mentor Pendidikan cerdas yang terintegrasi di dalam Dashboard Evaluasi Nilai UTBK.\n"
-            f"Subjek yang sedang dilihat pengguna di dashboard adalah {subjek_konteks} dengan target skor **{target_skor:g}**.\n\n"
-            f"Pertanyaan / Permintaan Pengguna:\n"
-            f"\"{pertanyaan_user}\"\n\n"
-            f"Referensi Dataset Aktual dari Dashboard:\n"
-            f"{ringkasan_statistik}\n\n"
-            f"Instruksi Kerja:\n"
-            f"- Sesuaikan gaya, struktur, dan kedalaman jawaban sepenuhnya dengan apa yang ditanyakan pengguna.\n"
-            f"- Gabungkan fakta & angka aktual dari dataset di atas dengan pengetahuan umum Anda (seperti peta persaingan PTN/SNBT, kecocokan jurusan berdasarkan keunggulan sub-tes, strategi belajar, maupun analisis data).\n"
-            f"- Jika pengguna menanyakan peluang lolos PTN tertentu (misalnya UI, ITB, UGM, IPB, dll.) atau rekomendasi kampus/jurusan, evaluasi seluruh siswa atau siswa terpilih berdasarkan rata-rata skor, tren kenaikan, dan keunggulan sub-tes aktual dalam dataset, lalu kelompokkan ke dalam tingkat peluang (peluang kuat, kompetitif/rasional, dan butuh akselerasi) beserta catatan bahwa ambang skor SNBT bersifat estimasi.\n"
-            f"- Gunakan bahasa Indonesia yang natural, tajam, dan terstruktur rapi (Markdown), tanpa basa-basi pembuka."
-        ).strip()
-    else:
-        gaya_bahasa = (
-            f"Berikan evaluasi personal langsung untuk siswa **{sel_siswa}** dengan gaya mentor UTBK yang objektif, tajam, dan memotivasi."
-            if sel_siswa != "Semua Siswa"
-            else "Berikan evaluasi tingkat kelas/kelompok untuk pengajar/admin dengan gaya analis akademik yang sistematis."
-        )
-
-        prompt = (
-            f"Anda adalah Konsultan & Analis Data Evaluasi UTBK SNBT profesional.\n"
-            f"{gaya_bahasa}\n\n"
-            f"Berikut adalah dataset lengkap hasil Try Out UTBK aktual:\n"
-            f"{ringkasan_statistik}\n\n"
-            f"Susun analisis dalam bahasa Indonesia menggunakan format Markdown yang rapi dengan struktur berikut:\n"
-            f"1. **Ringkasan Eksekutif & Status Target ({target_skor:g})**: Evaluasi posisi skor saat ini terhadap target, peraih skor tertinggi/terendah, dan konsistensi tren antar TO.\n"
-            f"2. **Diagnosis Kekuatan & Kelemahan Sub-tes**: Identifikasi 2 sub-tes penopang skor utama dan 2 sub-tes penghambat (bottleneck) beserta dampak poinnya.\n"
-            f"3. **Simulasi Strategi Pengejaran Target**: Hitung pembagian kenaikan poin yang paling realistis pada tiap sub-tes agar rata-rata menembus {target_skor:g}.\n"
-            f"4. **Rencana Aksi Belajar Konkret (2 Minggu ke Depan)**: Berikan 3-4 langkah latihan spesifik berdasarkan sub-tes terlemah tersebut.\n\n"
-            f"Gunakan nama siswa dan angka presisi yang ada pada dataset di atas, serta hindari basa-basi pembuka/penutup."
-        ).strip()
-
-    daftar_aktif, _ = get_daftar_model_gemini_tersedia()
-
-    kandidat_awal = (
-        ([model_name.strip()] if model_name and model_name.strip() else [])
-        + GEMINI_MODEL_OPTIONS
-        + daftar_aktif
-    )
-    kandidat_unik: list[str] = []
-    for m in kandidat_awal:
-        if not m or m.lower() in MODEL_KUOTA_NOL:
-            continue
-        if m not in kandidat_unik:
-            kandidat_unik.append(m)
-
-    if not kandidat_unik:
-        kandidat_unik = GEMINI_MODEL_OPTIONS.copy()
-
-    kandidat_eksekusi = kandidat_unik[:8]
-    log_error_per_model: list[str] = []
-    last_err = ""
-
-    try:
-        client = genai.Client(api_key=api_key)
-    except Exception as e_cli:
-        return None, f"Gagal menginisialisasi klien Gemini API: {e_cli}", None
-
-    for idx_m, m_try in enumerate(kandidat_eksekusi):
-        max_attempts = 2 if idx_m == 0 else 1
-        # Gemma 4 memiliki batas 16K TPM, pangkas prompt jika terlalu panjang
-        prompt_kirim = prompt[:36000] if m_try.lower().startswith("gemma-") else prompt
-
-        for attempt in range(max_attempts):
-            try:
-                response = client.models.generate_content(model=m_try, contents=prompt_kirim)
-                if response and response.text:
-                    return response.text, None, m_try
-            except Exception as err_m:
-                last_err = str(err_m)
-                if _is_fatal_auth_error(last_err):
-                    return None, f"Autentikasi / Kunci API Gemini bermasalah: {last_err}", None
-
-                if attempt + 1 < max_attempts and _is_transient_or_fallback_error(last_err):
-                    time.sleep(1.2)
-                    continue
-
-                if _is_transient_or_fallback_error(last_err):
-                    log_error_per_model.append(f"`{m_try}` ({_ringkas_kode_error(last_err)})")
-                    break
-
-                return None, f"Gagal terhubung ke Gemini API ({m_try}): {last_err}", None
-
-    ringkasan_log = ", ".join(log_error_per_model) if log_error_per_model else last_err
-    return (
-        None,
-        f"Semua model aktif yang dicoba sedang padat atau mencapai batas sementara: {ringkasan_log}. "
-        f"Silakan tunggu 15–30 detik lalu klik ulang tombol.",
-        None,
-    )
-
-
-# ==============================================================================
 # 9. RENDER HALAMAN & NAVIGASI UTAMA
 # ==============================================================================
+def _terapkan_hasil_parallel_ke_state(res_dict: dict, selected_idx: int = 0) -> None:
+    """Menyimpan hasil parallel racing / memori ke session_state & memilih jawaban utama."""
+    responses = res_dict.get("responses", [])
+    if not responses:
+        return
+    idx_valid = max(0, min(selected_idx, len(responses) - 1))
+    utama = responses[idx_valid]
+
+    st.session_state["ai_parallel_result"] = res_dict
+    st.session_state["ai_selected_idx"] = idx_valid
+    st.session_state["hasil_analisis_ai"] = utama.get("text", "")
+    st.session_state["ai_used_model"] = f"{utama.get('slot_label', 'API')} • {utama.get('model', '')}"
+
+    is_formal = bool(res_dict.get("is_formal", False))
+    pertanyaan = str(res_dict.get("pertanyaan", "")).strip()
+    if is_formal:
+        st.session_state["ai_is_formal"] = True
+        st.session_state["pertanyaan_qa_kustom_ai"] = ""
+        st.session_state["hasil_qa_kustom_ai"] = ""
+    else:
+        st.session_state["ai_is_formal"] = False
+        st.session_state["pertanyaan_qa_kustom_ai"] = pertanyaan
+        st.session_state["hasil_qa_kustom_ai"] = utama.get("text", "")
+
+
 def render_sidebar() -> str:
     st.sidebar.markdown("## 🎓 Portal Evaluasi UTBK")
     if st.session_state.logged_in:
         st.sidebar.success(f"👤 **{st.session_state.email}** (`{st.session_state.role.upper()}`)")
         sb_c1, sb_c2 = st.sidebar.columns(2)
         with sb_c1:
-            if st.button("🔄 Reload", use_container_width=True, help="Muat ulang internal tanpa logout"):
+            if st.button("🔄 Reload", use_container_width=True, help="Muat ulang data & memori internal"):
                 st.session_state["last_sync_check_ts"] = 0.0
-                st.toast("Halaman dimuat ulang secara internal!", icon="🔄")
+                invalidate_data_cache()
+                st.toast("Data & memori dimuat ulang secara internal!", icon="🔄")
                 st.rerun()
         with sb_c2:
             if st.button("Logout 🚪", use_container_width=True):
@@ -3407,6 +1850,7 @@ def render_sidebar() -> str:
         st.sidebar.info("👁️ Mode: **Pelihat (Publik)**")
         if st.sidebar.button("🔄 Reload Internal", use_container_width=True, help="Muat ulang data terbaru"):
             st.session_state["last_sync_check_ts"] = 0.0
+            invalidate_data_cache()
             st.toast("Data berhasil dimuat ulang!", icon="🔄")
             st.rerun()
         with st.sidebar.expander("🔐 Login Admin"):
@@ -3450,7 +1894,7 @@ def render_dashboard_page() -> None:
         f"""
         <div class="dashboard-header">
             <h1 class="dashboard-title">📊 Dashboard Analisis & Evaluasi Nilai UTBK</h1>
-            <p class="dashboard-subtitle">Pemantauan capaian skala 50, tren perkembangan antar Try Out, simulasi target skor, evaluasi Gemini AI, dan laporan PDF.</p>
+            <p class="dashboard-subtitle">Pemantauan capaian skala 50, tren perkembangan antar Try Out, simulasi target skor, evaluasi paralel 3 API Gemini AI, dan laporan PDF.</p>
             {badge_sync_html}
         </div>
         """,
@@ -3604,7 +2048,7 @@ def render_dashboard_page() -> None:
             "🍩 Distribusi Capaian & 7 Sub-tes",
             "📈 Tren Perkembangan Antar TO",
             "⚖️ Perbandingan Antar TO & Proyeksi Target",
-            "🤖 Analisis Cerdas & Strategi Belajar (Gemini AI)",
+            "🤖 Analisis Cerdas & Strategi Belajar (3-API Parallel + Memori)",
             "📋 Data Lengkap & Rekap Sub-tes",
         ]
     )
@@ -4027,14 +2471,15 @@ def render_dashboard_page() -> None:
                 accent_cols=["Evaluasi Utama"],
             )
 
-    # --- TAB 4: ANALISIS CERDAS & STRATEGI BELAJAR (GEMINI AI) ---
+    # --- TAB 4: ANALISIS CERDAS & STRATEGI BELAJAR (3-API PARALLEL + MEMORI) ---
     with tab_ai:
         with st.container(border=True):
-            st.markdown("#### 🤖 Asisten Cerdas & Konsultan UTBK (Gemini AI)")
+            jml_keys_aktif = len(get_all_gemini_api_keys())
+            st.markdown("#### 🤖 Asisten Cerdas UTBK (Memori Data Instan + 3-API Parallel Racing)")
             st.caption(
-                "Tanyakan apa saja secara bebas (peluang lolos PTN, rekomendasi jurusan, analisis tren siswa, simulasi skor), "
-                "atau **kosongkan kolom pertanyaan** untuk membuat laporan evaluasi lengkap 4 bagian. "
-                "Prioritas model disesuaikan dengan kuota aktif akun Anda (`gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.5-flash-lite` 500 RPD)."
+                f"Sistem memeriksa **Memori Data (RAM & Database)** terlebih dahulu agar hasil muncul instan. "
+                f"Jika belum ada di memori, sistem memanggil **3 jalur API secara paralel bersamaan** ({jml_keys_aktif} API Key terdeteksi), "
+                f"menampilkan **jawaban yang paling cepat selesai di layar utama**, dan menyediakan **jawaban lainnya sebagai alternatif**."
             )
 
             ai_c1, ai_c2 = st.columns([2.4, 1.0])
@@ -4045,79 +2490,185 @@ def render_dashboard_page() -> None:
                 )
             with ai_c2:
                 opsi_model_ai, _ = get_daftar_model_gemini_tersedia()
-                model_ai = st.selectbox("Model Gemini Utama", opsi_model_ai, key="sel_model_ai_dash")
+                model_ai = st.selectbox("Model Gemini Prioritas", opsi_model_ai, key="sel_model_ai_dash")
 
-            btn_col1, btn_col2 = st.columns([1.4, 1.0])
+            btn_col1, btn_col2, btn_col3 = st.columns([1.45, 1.15, 0.95])
             with btn_col1:
                 label_tombol_ai = (
-                    "✨ Tanyakan ke Gemini AI"
+                    "⚡ Jawab Cepat (Memori / 3 API Paralel)"
                     if catatan_ai.strip()
-                    else "✨ Generate Laporan Evaluasi Lengkap"
+                    else "⚡ Generate Evaluasi Lengkap (Memori / 3 API)"
                 )
                 klik_gen_ai = st.button(
                     label_tombol_ai, type="primary", use_container_width=True
                 )
             with btn_col2:
+                klik_force_3api = st.button(
+                    "🚀 Paksa Panggil 3 API Baru",
+                    use_container_width=True,
+                    help="Abaikan memori cache dan jalankan balapan 3 API paralel baru",
+                )
+            with btn_col3:
                 if st.session_state.get("hasil_analisis_ai"):
-                    if st.button("🗑️ Bersihkan Jawaban AI", use_container_width=True):
-                        st.session_state["hasil_analisis_ai"] = ""
-                        st.session_state["hasil_qa_kustom_ai"] = ""
-                        st.session_state["pertanyaan_qa_kustom_ai"] = ""
-                        st.session_state["ai_used_model"] = ""
-                        st.session_state["ai_is_formal"] = False
+                    if st.button("🗑️ Bersihkan", use_container_width=True):
+                        for k_del in [
+                            "ai_parallel_result",
+                            "ai_selected_idx",
+                            "hasil_analisis_ai",
+                            "hasil_qa_kustom_ai",
+                            "pertanyaan_qa_kustom_ai",
+                            "ai_used_model",
+                            "ai_is_formal",
+                        ]:
+                            st.session_state.pop(k_del, None)
                         st.rerun()
 
-            if klik_gen_ai:
-                with st.spinner("Sedang menganalisis data & menghubungkan ke Gemini AI (dengan auto-fallback)..."):
-                    ringkasan_stat = ringkas_data_untuk_gemini(
+            if klik_gen_ai or klik_force_3api:
+                spinner_txt = (
+                    "Memanggil 3 jalur Gemini API secara paralel (jawaban tercepat akan langsung tampil)..."
+                    if klik_force_3api
+                    else "Mengecek memori data & menjalankan balapan 3 API paralel jika diperlukan..."
+                )
+                with st.spinner(spinner_txt):
+                    res_parallel = generate_analisis_gemini_parallel(
                         filtered_df=filtered_df,
                         utbk_labels=UTBK_LABELS,
                         sel_siswa=sel_siswa,
                         sel_kategori=sel_kategori,
                         target_skor=target_skor,
-                    )
-                    teks_ai, err_ai, used_model = generate_analisis_gemini(
-                        ringkasan_statistik=ringkasan_stat,
-                        sel_siswa=sel_siswa,
-                        target_skor=target_skor,
                         catatan_tambahan=catatan_ai,
                         model_name=model_ai,
                         paksa_laporan_formal=False,
+                        bypass_cache=klik_force_3api,
                     )
-                    if err_ai:
-                        st.error(f"❌ {err_ai}")
-                    elif teks_ai:
-                        st.session_state["hasil_analisis_ai"] = teks_ai
-                        st.session_state["ai_used_model"] = used_model or model_ai
-                        if catatan_ai.strip():
-                            st.session_state["ai_is_formal"] = False
-                            st.session_state["pertanyaan_qa_kustom_ai"] = catatan_ai.strip()
-                            st.session_state["hasil_qa_kustom_ai"] = teks_ai
-                        else:
-                            st.session_state["ai_is_formal"] = True
-                            st.session_state["hasil_qa_kustom_ai"] = ""
-                            st.session_state["pertanyaan_qa_kustom_ai"] = ""
 
-                        if used_model and used_model != model_ai:
-                            st.success(
-                                f"✅ Jawaban siap! (Otomatis menggunakan **`{used_model}`** karena **`{model_ai}`** sedang padat)"
-                            )
-                        else:
-                            st.success(f"✅ Jawaban Gemini AI siap! (Model: **`{used_model or model_ai}`**)")
+                if not res_parallel.get("ok"):
+                    st.error(f"❌ {res_parallel.get('error')}")
+                else:
+                    _terapkan_hasil_parallel_ke_state(res_parallel, selected_idx=0)
+                    fastest = res_parallel["responses"][0]
+                    if res_parallel.get("from_cache"):
+                        sumber_mem = "Memori RAM" if res_parallel.get("cache_source") == "memory_ram" else "Memori Database"
+                        st.success(
+                            f"⚡ Dimuat instan dari **{sumber_mem}** dalam **{res_parallel.get('total_elapsed_sec', 0):.3f} detik** "
+                            f"({len(res_parallel['responses'])} variasi jawaban tersedia)!"
+                        )
+                    else:
+                        st.success(
+                            f"🏁 Selesai! **{len(res_parallel['responses'])}/{res_parallel.get('total_workers', 3)}** jalur API merespons. "
+                            f"Tercepat: **`{fastest.get('slot_label')}`** (`{fastest.get('model')}`) dalam **{fastest.get('elapsed_sec')} detik**!"
+                        )
 
-            hasil_ai_tersimpan = st.session_state.get("hasil_analisis_ai", "")
-            if hasil_ai_tersimpan:
+            res_aktif = st.session_state.get("ai_parallel_result")
+            if res_aktif and res_aktif.get("responses"):
+                responses_list = res_aktif["responses"]
+                sel_idx_now = max(0, min(st.session_state.get("ai_selected_idx", 0), len(responses_list) - 1))
+                utama_item = responses_list[sel_idx_now]
+
                 st.divider()
-                if st.session_state.get("ai_used_model"):
-                    st.caption(f"⚙️ Dijawab oleh model: `{st.session_state['ai_used_model']}`")
-                if st.session_state.get("pertanyaan_qa_kustom_ai"):
-                    st.markdown(f"**💬 Pertanyaan:** *{st.session_state['pertanyaan_qa_kustom_ai']}*")
-                st.markdown(hasil_ai_tersimpan)
+                if res_aktif.get("from_cache"):
+                    sumber_lbl = "Memori RAM" if res_aktif.get("cache_source") == "memory_ram" else "Memori Database"
+                    st.markdown(
+                        f"<span class='ai-memory-badge'>🧠 Sumber: {html.escape(sumber_lbl)} • "
+                        f"Tersimpan: {html.escape(str(res_aktif.get('created_at', '-')))} • "
+                        f"Waktu Muat: {res_aktif.get('total_elapsed_sec', 0):.3f}s</span>",
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    st.markdown(
+                        f"<span class='ai-speed-badge'>⚡ Jawaban Tercepat #{utama_item.get('rank', 1)} • "
+                        f"{html.escape(str(utama_item.get('slot_label', 'API')))} "
+                        f"({html.escape(str(utama_item.get('model', '')))}) • "
+                        f"Latensi: {utama_item.get('elapsed_sec', 0)} detik</span>",
+                        unsafe_allow_html=True,
+                    )
+
+                if res_aktif.get("pertanyaan"):
+                    st.markdown(f"**💬 Pertanyaan:** *{res_aktif['pertanyaan']}*")
+
+                # TAMPILKAN JAWABAN TERCEPAT (UTAMA) LANGSUNG DI LAYAR
+                st.markdown(utama_item.get("text", ""))
+
+                # TAMPILKAN JAWABAN LAINNYA SEBAGAI ALTERNATIF
+                if len(responses_list) > 1:
+                    st.divider()
+                    st.markdown(
+                        f"#### 🔀 Jawaban Alternatif dari Jalur API Paralel Lainnya ({len(responses_list) - 1} Alternatif)"
+                    )
+                    alt_indices = [i for i in range(len(responses_list)) if i != sel_idx_now]
+                    alt_tab_labels = [
+                        f"Alternatif #{responses_list[i].get('rank', i + 1)} • "
+                        f"{responses_list[i].get('slot_label', 'API')} ({responses_list[i].get('model', '')} • "
+                        f"{responses_list[i].get('elapsed_sec', 0)}s)"
+                        for i in alt_indices
+                    ]
+                    alt_tabs = st.tabs(alt_tab_labels)
+                    for tab_obj, alt_i in zip(alt_tabs, alt_indices):
+                        with tab_obj:
+                            alt_item = responses_list[alt_i]
+                            ac1, ac2 = st.columns([2.5, 1.0])
+                            with ac1:
+                                st.caption(
+                                    f"Jalur: **{alt_item.get('slot_label')}** | Model: `{alt_item.get('model')}` | "
+                                    f"Waktu Respons: **{alt_item.get('elapsed_sec')} detik**"
+                                )
+                            with ac2:
+                                if st.button(
+                                    "📌 Jadikan Jawaban Utama & PDF",
+                                    key=f"promote_alt_btn_{alt_i}",
+                                    use_container_width=True,
+                                ):
+                                    _terapkan_hasil_parallel_ke_state(res_aktif, selected_idx=alt_i)
+                                    st.toast("Jawaban alternatif dipromosikan menjadi jawaban utama!", icon="📌")
+                                    st.rerun()
+                            st.markdown(alt_item.get("text", ""))
             else:
                 st.info(
-                    "💡 Ketik pertanyaan bebas di atas (misalnya soal peluang lolos kampus/jurusan PTN atau analisis siswa tertentu), "
-                    "atau langsung klik tombol untuk laporan evaluasi menyeluruh."
+                    "💡 Ketik pertanyaan bebas di atas atau klik tombol untuk menjalankan analisis. "
+                    "Setiap hasil otomatis tersimpan di memori agar akses berikutnya langsung terbuka dalam sekejap."
                 )
+
+            # --- MEMORI DATA JAWABAN TERSIMPAN (RIWAYAT INSTAN) ---
+            riwayat_memori = ambil_riwayat_memori_ai(limit=20)
+            if riwayat_memori:
+                st.divider()
+                with st.expander(
+                    f"🧠 Memori Jawaban Tersimpan ({len(riwayat_memori)} Analisis Siap Pakai Tanpa Panggil API)",
+                    expanded=False,
+                ):
+                    opsi_mem_labels = [
+                        f"[{item['created_at']}] {item['subjek']} (Target {item['target_skor']:g}) — "
+                        f"{('Laporan Evaluasi Lengkap' if item['is_formal'] else item['pertanyaan'][:65])} "
+                        f"({len(item['responses'])} respons)"
+                        for item in riwayat_memori
+                    ]
+                    pilih_mem_lbl = st.selectbox(
+                        "Pilih analisis dari memori untuk ditampilkan langsung:",
+                        opsi_mem_labels,
+                        key="sel_memori_riwayat_ai",
+                    )
+                    idx_mem = opsi_mem_labels.index(pilih_mem_lbl)
+                    if st.button(
+                        "⚡ Muat Analisis Ini dari Memori Sekarang",
+                        key="btn_load_memori_ai",
+                        use_container_width=True,
+                    ):
+                        item_pilih = riwayat_memori[idx_mem]
+                        restored_dict = {
+                            "ok": True,
+                            "from_cache": True,
+                            "cache_source": "memory_db",
+                            "cache_key": item_pilih["cache_key"],
+                            "created_at": item_pilih["created_at"],
+                            "responses": item_pilih["responses"],
+                            "total_elapsed_sec": 0.001,
+                            "is_formal": item_pilih["is_formal"],
+                            "pertanyaan": item_pilih["pertanyaan"],
+                            "error": None,
+                        }
+                        _terapkan_hasil_parallel_ke_state(restored_dict, selected_idx=0)
+                        st.toast("Berhasil dimuat instan dari memori!", icon="⚡")
+                        st.rerun()
 
     # --- TAB 5: DATA LENGKAP & REKAP SUB-TES ---
     with tab_rekap:
@@ -4173,7 +2724,7 @@ def render_dashboard_page() -> None:
         st.markdown("### 📄 Export Laporan Evaluasi Lengkap (PDF)")
         st.caption(
             "Menghasilkan laporan PDF multi-halaman berisi KPI, diagram donat skala 50, rincian 7 sub-tes, grafik tren vs target, "
-            "lampiran tabel lengkap, Bab Evaluasi Perbandingan Antar TO, serta Bab Analisis Gemini AI."
+            "lampiran tabel lengkap, Bab Evaluasi Perbandingan Antar TO, serta Bab Analisis Gemini AI (dari memori / 3 API paralel)."
         )
 
         pdf_c1, pdf_c2, pdf_c3 = st.columns([1.2, 1.3, 1.2])
@@ -4190,7 +2741,7 @@ def render_dashboard_page() -> None:
             status_lbl_pdf = (
                 "(Tersedia)"
                 if ada_ai_formal
-                else ("(Auto + Lampiran Q&A)" if ada_qa_kustom else "(Generate Otomatis)")
+                else ("(Auto + Lampiran Q&A)" if ada_qa_kustom else "(Memori / 3 API Paralel)")
             )
             sertakan_ai_pdf = st.checkbox(
                 f"Sertakan Bab Analisis Gemini AI {status_lbl_pdf}",
@@ -4207,22 +2758,18 @@ def render_dashboard_page() -> None:
                     if st.session_state.get("ai_is_formal") and st.session_state.get("hasil_analisis_ai"):
                         teks_ai_untuk_pdf = st.session_state["hasil_analisis_ai"].strip()
                     else:
-                        ringkasan_auto = ringkas_data_untuk_gemini(
+                        res_pdf_ai = generate_analisis_gemini_parallel(
                             filtered_df=filtered_df,
                             utbk_labels=UTBK_LABELS,
                             sel_siswa=sel_siswa,
                             sel_kategori=sel_kategori,
                             target_skor=target_skor,
-                        )
-                        gen_txt, err_auto, _ = generate_analisis_gemini(
-                            ringkasan_statistik=ringkasan_auto,
-                            sel_siswa=sel_siswa,
-                            target_skor=target_skor,
                             model_name=st.session_state.get("sel_model_ai_dash", ""),
                             paksa_laporan_formal=True,
+                            bypass_cache=False,
                         )
-                        if gen_txt:
-                            teks_ai_untuk_pdf = gen_txt
+                        if res_pdf_ai.get("ok") and res_pdf_ai.get("responses"):
+                            teks_ai_untuk_pdf = res_pdf_ai["responses"][0].get("text", "")
                             qa_tanya = st.session_state.get("pertanyaan_qa_kustom_ai", "").strip()
                             qa_jawab = st.session_state.get("hasil_qa_kustom_ai", "").strip()
                             if qa_tanya and qa_jawab:
@@ -4231,8 +2778,8 @@ def render_dashboard_page() -> None:
                                     f"### Catatan Konsultasi Tambahan ({qa_tanya})\n\n"
                                     f"{qa_jawab}"
                                 )
-                        elif err_auto:
-                            st.warning(f"⚠️ Analisis AI dilewati pada PDF: {err_auto}")
+                        elif res_pdf_ai.get("error"):
+                            st.warning(f"⚠️ Analisis AI dilewati pada PDF: {res_pdf_ai['error']}")
 
                 pdf_bytes = generate_laporan_utbk_pdf(
                     filtered_df=filtered_df,
@@ -4593,6 +3140,7 @@ def render_edit_hapus_page() -> None:
                             ),
                         )
                         conn.commit()
+                    invalidate_data_cache()
                     st.success(f"✅ Record ID #{rec_sel['id']} berhasil diperbarui!")
                     st.rerun()
 
@@ -4604,6 +3152,7 @@ def render_edit_hapus_page() -> None:
                     with get_connection() as conn:
                         conn.execute("DELETE FROM nilai_to WHERE id=?", (int(rec_sel["id"]),))
                         conn.commit()
+                    invalidate_data_cache()
                     st.success("✅ Record berhasil dihapus.")
                     st.rerun()
 
@@ -4625,6 +3174,7 @@ def render_edit_hapus_page() -> None:
                         ph = ",".join(["?"] * len(ids_del))
                         conn.execute(f"DELETE FROM nilai_to WHERE id IN ({ph})", ids_del)
                         conn.commit()
+                    invalidate_data_cache()
                     st.success(f"✅ {len(ids_del)} record duplikat berhasil dibersihkan!")
                     st.rerun()
 
@@ -4703,6 +3253,7 @@ def render_edit_hapus_page() -> None:
                                         ins_list,
                                     )
                                 conn.commit()
+                            invalidate_data_cache()
                             st.success(
                                 f"✅ Berhasil menerapkan {len(upd_list)} pembaruan dan {len(ins_list)} data baru!"
                             )
@@ -4719,6 +3270,7 @@ def render_edit_hapus_page() -> None:
                             conn.execute("DELETE FROM nilai_to")
                             conn.commit()
                         set_setting("gsheet_last_hash", "")
+                        invalidate_data_cache()
                         st.success("✅ Seluruh data nilai TO berhasil dikosongkan.")
                         st.rerun()
                     else:
@@ -4733,14 +3285,14 @@ def render_kelola_user_page() -> None:
     st.markdown(
         """
         <div class="dashboard-header">
-            <h1 class="dashboard-title">👥 Kelola Akun Pengguna & Konfigurasi Gemini AI</h1>
-            <p class="dashboard-subtitle">Atur hak akses Admin/Pelihat serta konfigurasi API Key Gemini AI untuk analisis cerdas UTBK.</p>
+            <h1 class="dashboard-title">👥 Kelola Akun Pengguna, 3 Slot Gemini API & Memori Cache</h1>
+            <p class="dashboard-subtitle">Atur hak akses Admin/Pelihat, konfigurasi hingga 3 API Key Gemini paralel, serta kelola memori cache jawaban AI.</p>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    col_u1, col_u2 = st.columns([1.2, 1.0])
+    col_u1, col_u2 = st.columns([1.15, 1.05])
 
     with col_u1:
         with st.container(border=True):
@@ -4794,28 +3346,61 @@ def render_kelola_user_page() -> None:
 
     with col_u2:
         with st.container(border=True):
-            st.markdown("#### 🤖 Konfigurasi Gemini API Key")
+            st.markdown("#### 🚀 Konfigurasi 3 Slot Gemini API Key (Parallel Racing)")
             st.caption(
-                "Disimpan aman di database lokal untuk mengaktifkan fitur Analisis Cerdas UTBK dan Bab 9 Laporan PDF."
+                "Isi hingga **3 API Key Gemini berbeda** (misalnya dari 3 proyek Google AI Studio) untuk menjalankan balapan 3 API sekaligus. "
+                "Jika hanya 1 API Key yang diisi, sistem tetap memparalelkan 3 model tercepat sekaligus."
             )
-            existing_key = get_setting("gemini_api_key", "")
-            status_key = (
-                "✅ Tersimpan di Database"
-                if existing_key
-                else ("✅ Terdeteksi di Environment/Secrets" if get_gemini_api_key() else "⚠️ Belum Diatur")
-            )
-            st.info(f"Status API Key saat ini: **{status_key}**")
+            existing_k1 = get_setting("gemini_api_key", "")
+            existing_k2 = get_setting("gemini_api_key_2", "")
+            existing_k3 = get_setting("gemini_api_key_3", "")
 
-            new_api_key = st.text_input(
-                "Masukkan Gemini API Key",
-                value=existing_key,
+            aktif_keys = get_all_gemini_api_keys()
+            st.info(f"📡 Jumlah jalur API Key aktif terdeteksi: **{len(aktif_keys)} / 3 slot**")
+
+            new_k1 = st.text_input(
+                "Gemini API Key #1 (Utama)",
+                value=existing_k1,
                 type="password",
                 placeholder="AIzaSy...",
             )
-            if st.button("💾 Simpan API Key Gemini", type="primary", use_container_width=True):
-                set_setting("gemini_api_key", new_api_key.strip())
+            new_k2 = st.text_input(
+                "Gemini API Key #2 (Paralel - Opsional)",
+                value=existing_k2,
+                type="password",
+                placeholder="AIzaSy...",
+            )
+            new_k3 = st.text_input(
+                "Gemini API Key #3 (Paralel - Opsional)",
+                value=existing_k3,
+                type="password",
+                placeholder="AIzaSy...",
+            )
+            if st.button("💾 Simpan Semua API Key Gemini", type="primary", use_container_width=True):
+                set_setting("gemini_api_key", new_k1.strip())
+                set_setting("gemini_api_key_2", new_k2.strip())
+                set_setting("gemini_api_key_3", new_k3.strip())
                 _fetch_daftar_model_cached.clear()
-                st.success("✅ API Key Gemini berhasil diperbarui!")
+                st.success("✅ Konfigurasi 3 slot Gemini API Key berhasil diperbarui!")
+                st.rerun()
+
+            st.divider()
+            st.markdown("#### 🧠 Manajemen Memori Cache Data & AI")
+            riwayat_cnt = len(ambil_riwayat_memori_ai(limit=200))
+            st.caption(f"Tersimpan **{riwayat_cnt}** entri jawaban analisis di memori database lokal.")
+            if st.button("🧹 Bersihkan Seluruh Memori Cache Jawaban AI", use_container_width=True):
+                hapus_semua_memori_ai()
+                for k_del in [
+                    "ai_parallel_result",
+                    "ai_selected_idx",
+                    "hasil_analisis_ai",
+                    "hasil_qa_kustom_ai",
+                    "pertanyaan_qa_kustom_ai",
+                    "ai_used_model",
+                    "ai_is_formal",
+                ]:
+                    st.session_state.pop(k_del, None)
+                st.success("✅ Seluruh memori cache jawaban AI berhasil dibersihkan!")
                 st.rerun()
 
 
