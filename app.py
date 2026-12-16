@@ -28,8 +28,7 @@ from google import genai
 # 1. KONFIGURASI HALAMAN & KONSTANTA GLOBAL (8 SUB-TES UTBK)
 # ==============================================================================
 st.set_page_config(
-    page_title="Portal Baca Nilai TO & UTBK",
-    page_icon="🎯",
+    page_title="Portal Evaluasi Akademik Try Out & UTBK",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -120,14 +119,14 @@ UTBK_SHORT_LABELS = {
 }
 
 UTBK_PLAIN_DESCRIPTIONS = {
-    "utbk_pu": "Logika berpikir & pola masalah umum",
-    "utbk_pk": "Matematika dasar & hitungan cepat",
-    "utbk_ppu": "Pemahaman makna kata & ide bacaan",
-    "utbk_pbm": "Ejaan, tata bahasa, & struktur kalimat",
-    "utbk_lit_indo_1": "Memahami teks Bahasa Indonesia (Bagian 1)",
-    "utbk_lit_indo_2": "Memahami teks Bahasa Indonesia (Bagian 2)",
-    "utbk_lit_ing": "Memahami bacaan Bahasa Inggris",
-    "utbk_pm": "Soal cerita & penerapan matematika",
+    "utbk_pu": "Penalaran logis, deduktif, dan analisis pola masalah",
+    "utbk_pk": "Penguasaan konsep matematika dasar dan komputasi",
+    "utbk_ppu": "Pemahaman kosakata, makna kontekstual, dan gagasan teks",
+    "utbk_pbm": "Ketepatan ejaan, tata bahasa, dan struktur kalimat efektif",
+    "utbk_lit_indo_1": "Evaluasi pemahaman bacaan Bahasa Indonesia (Sesi 1)",
+    "utbk_lit_indo_2": "Evaluasi pemahaman bacaan Bahasa Indonesia (Sesi 2)",
+    "utbk_lit_ing": "Pemahaman komprehensif wacana Bahasa Inggris",
+    "utbk_pm": "Aplikasi penalaran matematis pada konteks permasalahan",
 }
 
 KOLOM_IMPORT_STANDAR = [
@@ -256,7 +255,7 @@ KATA_KUNCI_MODEL_ABAIKAN = (
 
 
 # ==============================================================================
-# 2. INJEKSI CSS GAYA ADOBE & TOMBOL TIMBUL (TERLIHAT JELAS BISA DIPENCET)
+# 2. INJEKSI CSS GAYA ADOBE (BERSIH, PRESISI, BEBAS CLIPPING, KONTRASTING)
 # ==============================================================================
 def inject_custom_css() -> None:
     st.markdown(
@@ -272,14 +271,17 @@ def inject_custom_css() -> None:
                 color: #1F2937 !important;
             }
 
+            /* Header bawaan Streamlit transparan dan bersih */
             [data-testid="stHeader"] {
-                background-color: rgba(255, 255, 255, 0.94) !important;
-                backdrop-filter: blur(10px);
+                background-color: rgba(255, 255, 255, 0.96) !important;
+                backdrop-filter: blur(8px);
                 border-bottom: 1px solid #F1F5F9;
+                height: 3.2rem;
             }
 
+            /* Ruang atas memadai agar topbar aplikasi tidak terpotong */
             .block-container {
-                padding: 1rem 2.25rem 2.5rem 2.25rem !important;
+                padding: 3.85rem 2.5rem 2.75rem 2.5rem !important;
                 max-width: 1360px;
             }
 
@@ -289,84 +291,113 @@ def inject_custom_css() -> None:
             }
             [data-testid="stSidebar"] * { color: #1E293B; }
 
-            /* Top Header Strip ala Adobe */
+            /* Top Navigation Bar ala Adobe */
             .adobe-brand-row {
                 display: flex;
                 align-items: center;
-                gap: 11px;
-                padding: 4px 0;
+                gap: 12px;
+                min-height: 44px;
             }
             .adobe-brand-mark {
-                width: 32px;
-                height: 32px;
+                width: 34px;
+                height: 34px;
                 border-radius: 7px;
-                background: linear-gradient(135deg, #EB1000 0%, #FF4122 100%);
-                color: #FFFFFF;
+                background: linear-gradient(135deg, #EB1000 0%, #D70E00 100%);
+                color: #FFFFFF !important;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
                 font-weight: 800;
-                font-size: 1rem;
-                box-shadow: 0 2px 6px rgba(235, 16, 0, 0.28);
+                font-size: 1.05rem;
+                flex-shrink: 0;
+                box-shadow: 0 2px 6px rgba(235, 16, 0, 0.25);
             }
             .adobe-brand-title {
                 font-weight: 800;
-                font-size: 1.15rem;
-                color: #111827;
+                font-size: 1.14rem;
+                color: #111827 !important;
                 letter-spacing: -0.02em;
+                white-space: nowrap;
             }
             .adobe-brand-tag {
                 background: #F3F4F6;
-                color: #4B5563;
-                font-size: 0.74rem;
+                color: #4B5563 !important;
+                font-size: 0.75rem;
                 font-weight: 700;
-                padding: 3px 10px;
+                padding: 4px 11px;
                 border-radius: 999px;
+                white-space: nowrap;
+            }
+            .topbar-divider {
+                border-bottom: 1px solid #E5E7EB;
+                margin: 0.55rem 0 1.25rem 0;
             }
 
-            /* Hero Banner Full-Bleed Bergaya Adobe (Aurora & Pegunungan Malam) */
+            /* Hero Banner Bergaya Adobe (Langit Malam Aurora + Siluet Pegunungan) */
             .adobe-hero {
                 position: relative;
                 background:
-                    radial-gradient(ellipse at 74% 18%, rgba(45, 212, 191, 0.42) 0%, rgba(16, 185, 129, 0.0) 46%),
-                    radial-gradient(ellipse at 52% 28%, rgba(56, 189, 248, 0.28) 0%, rgba(14, 165, 233, 0.0) 52%),
-                    linear-gradient(135deg, #050C1B 0%, #0A1E3A 46%, #0D3559 78%, #10496B 100%);
+                    radial-gradient(ellipse at 76% 18%, rgba(45, 212, 191, 0.44) 0%, rgba(16, 185, 129, 0.0) 46%),
+                    radial-gradient(ellipse at 52% 26%, rgba(56, 189, 248, 0.30) 0%, rgba(14, 165, 233, 0.0) 52%),
+                    linear-gradient(135deg, #040B18 0%, #091B34 45%, #0D3354 78%, #10496A 100%);
                 border-radius: 14px;
-                padding: 2.35rem 2.6rem;
-                margin-top: 0.35rem;
-                margin-bottom: 1.0rem;
+                padding: 2.6rem 2.75rem 2.8rem 2.75rem;
+                margin-bottom: 1.35rem;
                 color: #FFFFFF !important;
                 overflow: hidden;
-                box-shadow: 0 18px 38px -14px rgba(5, 12, 27, 0.42);
+                box-shadow: 0 20px 42px -16px rgba(4, 11, 24, 0.45);
+            }
+            .hero-mountain-back {
+                position: absolute;
+                right: 0;
+                bottom: 0;
+                width: 68%;
+                height: 62%;
+                background: linear-gradient(180deg, rgba(15, 39, 68, 0.72) 0%, rgba(6, 16, 33, 0.94) 100%);
+                clip-path: polygon(0% 100%, 18% 58%, 35% 74%, 56% 24%, 74% 56%, 88% 36%, 100% 60%, 100% 100%);
+                pointer-events: none;
+            }
+            .hero-mountain-front {
+                position: absolute;
+                right: 0;
+                bottom: 0;
+                width: 52%;
+                height: 44%;
+                background: linear-gradient(180deg, rgba(8, 22, 42, 0.85) 0%, rgba(4, 11, 24, 0.98) 100%);
+                clip-path: polygon(0% 100%, 24% 48%, 46% 78%, 68% 18%, 89% 62%, 100% 42%, 100% 100%);
+                pointer-events: none;
+            }
+            .hero-content {
+                position: relative;
+                z-index: 2;
+                max-width: 680px;
             }
             .adobe-hero-eyebrow {
                 display: inline-block;
-                background: rgba(255, 255, 255, 0.14);
+                background: rgba(255, 255, 255, 0.13);
                 border: 1px solid rgba(255, 255, 255, 0.25);
                 color: #E0F2FE !important;
-                font-size: 0.73rem;
+                font-size: 0.72rem;
                 font-weight: 700;
-                letter-spacing: 0.05em;
+                letter-spacing: 0.06em;
                 text-transform: uppercase;
                 padding: 4px 12px;
                 border-radius: 999px;
-                margin-bottom: 0.85rem;
+                margin-bottom: 0.9rem;
             }
             .adobe-hero-title {
-                font-size: 2.25rem;
+                font-size: 2.35rem;
                 font-weight: 800;
                 letter-spacing: -0.03em;
                 line-height: 1.12;
                 color: #FFFFFF !important;
-                margin: 0 0 0.65rem 0;
-                max-width: 720px;
+                margin: 0 0 0.75rem 0;
             }
             .adobe-hero-sub {
                 font-size: 1.02rem;
-                line-height: 1.55;
+                line-height: 1.6;
                 color: #E2E8F0 !important;
-                max-width: 650px;
-                margin: 0 0 1.15rem 0;
+                margin: 0 0 1.25rem 0;
             }
             .adobe-hero-pills {
                 display: flex;
@@ -379,16 +410,16 @@ def inject_custom_css() -> None:
                 border: 1px solid rgba(255, 255, 255, 0.24);
                 color: #FFFFFF !important;
                 font-weight: 600;
-                font-size: 0.82rem;
+                font-size: 0.81rem;
                 padding: 6px 14px;
                 border-radius: 999px;
             }
 
-            /* SEMUA TOMBOL TERLIHAT JELAS BISA DIPENCET (TACTILE / TIMBUL) */
+            /* TOMBOL TIMBUL TACTILE — KONTRAS TINGGI & TERLIHAT JELAS BISA DIPENCET */
             div[data-testid="stButton"] > button,
             div[data-testid="stDownloadButton"] > button {
                 border-radius: 999px !important;
-                padding: 0.52rem 1.05rem !important;
+                padding: 0.54rem 1.15rem !important;
                 font-weight: 700 !important;
                 font-size: 0.86rem !important;
                 cursor: pointer !important;
@@ -397,15 +428,22 @@ def inject_custom_css() -> None:
                 color: #111827 !important;
                 box-shadow: 0 2px 0 #CBD5E1, 0 4px 10px rgba(15, 23, 42, 0.06) !important;
                 transition: all 0.14s ease !important;
-                min-height: 42px !important;
+                min-height: 43px !important;
+            }
+            div[data-testid="stButton"] > button *,
+            div[data-testid="stDownloadButton"] > button * {
+                color: #111827 !important;
             }
             div[data-testid="stButton"] > button:hover,
             div[data-testid="stDownloadButton"] > button:hover {
                 border-color: #1473E6 !important;
-                color: #1473E6 !important;
                 background-color: #F0F7FF !important;
                 transform: translateY(-1px) !important;
                 box-shadow: 0 3px 0 #93C5FD, 0 6px 14px rgba(20, 115, 230, 0.14) !important;
+            }
+            div[data-testid="stButton"] > button:hover *,
+            div[data-testid="stDownloadButton"] > button:hover * {
+                color: #1473E6 !important;
             }
             div[data-testid="stButton"] > button:active,
             div[data-testid="stDownloadButton"] > button:active {
@@ -413,7 +451,7 @@ def inject_custom_css() -> None:
                 box-shadow: 0 1px 0 #CBD5E1 !important;
             }
 
-            /* Tombol Primary (Menu Aktif / Aksi Utama Adobe Blue) */
+            /* TOMBOL PRIMARY (ADOBE BLUE) — TEKS PUTIH BERSIH SECARA MUTLAK */
             div[data-testid="stButton"] > button[kind="primary"],
             div[data-testid="stButton"] > button[data-testid="baseButton-primary"],
             div[data-testid="stButton"] > button[data-testid="stBaseButton-primary"],
@@ -423,7 +461,15 @@ def inject_custom_css() -> None:
                 background: linear-gradient(180deg, #1A7FF0 0%, #1473E6 100%) !important;
                 border: 1.5px solid #0E5EC2 !important;
                 color: #FFFFFF !important;
-                box-shadow: 0 3px 0 #0B4B9C, 0 6px 16px rgba(20, 115, 230, 0.30) !important;
+                box-shadow: 0 3px 0 #0B4B9C, 0 6px 16px rgba(20, 115, 230, 0.28) !important;
+            }
+            div[data-testid="stButton"] > button[kind="primary"] *,
+            div[data-testid="stButton"] > button[data-testid="baseButton-primary"] *,
+            div[data-testid="stButton"] > button[data-testid="stBaseButton-primary"] *,
+            div[data-testid="stDownloadButton"] > button[kind="primary"] *,
+            div[data-testid="stDownloadButton"] > button[data-testid="baseButton-primary"] *,
+            div[data-testid="stDownloadButton"] > button[data-testid="stBaseButton-primary"] * {
+                color: #FFFFFF !important;
             }
             div[data-testid="stButton"] > button[kind="primary"]:hover,
             div[data-testid="stButton"] > button[data-testid="baseButton-primary"]:hover,
@@ -432,81 +478,83 @@ def inject_custom_css() -> None:
             div[data-testid="stDownloadButton"] > button[data-testid="baseButton-primary"]:hover,
             div[data-testid="stDownloadButton"] > button[data-testid="stBaseButton-primary"]:hover {
                 background: linear-gradient(180deg, #1473E6 0%, #0D62CA 100%) !important;
-                color: #FFFFFF !important;
                 border-color: #09499B !important;
                 transform: translateY(-1px) !important;
-                box-shadow: 0 4px 0 #084088, 0 8px 18px rgba(20, 115, 230, 0.38) !important;
+                box-shadow: 0 4px 0 #084088, 0 8px 18px rgba(20, 115, 230, 0.36) !important;
             }
 
-            /* Label Seksi Navigasi Cepat ala "Get started fast with free tools" */
+            /* Seksi Navigasi Cepat ala "Get started fast..." */
             .nav-strip-heading {
                 text-align: center;
-                font-size: 0.92rem;
+                font-size: 0.94rem;
                 font-weight: 700;
-                color: #111827;
-                margin: 0.65rem 0 0.55rem 0;
+                color: #111827 !important;
+                margin: 0.25rem 0 0.65rem 0;
             }
             .nav-strip-sub {
-                color: #6B7280;
+                color: #6B7280 !important;
                 font-weight: 500;
-                font-size: 0.84rem;
+                font-size: 0.85rem;
             }
 
             /* 3 Kartu Gradien Khas Adobe */
             .adobe-card-yellow {
                 background: linear-gradient(125deg, #FDE047 0%, #FB923C 100%);
-                border-radius: 12px 12px 6px 6px;
-                padding: 1.25rem 1.35rem;
+                border-radius: 12px;
+                padding: 1.35rem 1.45rem;
                 color: #18181B !important;
-                min-height: 146px;
+                min-height: 152px;
                 display: flex;
                 flex-direction: column;
                 justify-content: space-between;
-                box-shadow: 0 10px 24px -10px rgba(251, 146, 60, 0.45);
-                margin-bottom: 8px;
+                box-shadow: 0 10px 24px -10px rgba(251, 146, 60, 0.42);
+                margin-bottom: 10px;
             }
             .adobe-card-coral {
                 background: linear-gradient(125deg, #FDA4AF 0%, #FDBA74 100%);
-                border-radius: 12px 12px 6px 6px;
-                padding: 1.25rem 1.35rem;
+                border-radius: 12px;
+                padding: 1.35rem 1.45rem;
                 color: #18181B !important;
-                min-height: 146px;
+                min-height: 152px;
                 display: flex;
                 flex-direction: column;
                 justify-content: space-between;
-                box-shadow: 0 10px 24px -10px rgba(251, 113, 133, 0.40);
-                margin-bottom: 8px;
+                box-shadow: 0 10px 24px -10px rgba(251, 113, 133, 0.38);
+                margin-bottom: 10px;
             }
             .adobe-card-purple {
                 background: linear-gradient(125deg, #C026D3 0%, #6D28D9 100%);
-                border-radius: 12px 12px 6px 6px;
-                padding: 1.25rem 1.35rem;
+                border-radius: 12px;
+                padding: 1.35rem 1.45rem;
                 color: #FFFFFF !important;
-                min-height: 146px;
+                min-height: 152px;
                 display: flex;
                 flex-direction: column;
                 justify-content: space-between;
-                box-shadow: 0 10px 24px -10px rgba(109, 40, 217, 0.45);
-                margin-bottom: 8px;
+                box-shadow: 0 10px 24px -10px rgba(109, 40, 217, 0.44);
+                margin-bottom: 10px;
+            }
+            .adobe-card-purple * {
+                color: #FFFFFF !important;
             }
             .acard-kicker {
                 font-size: 0.74rem;
                 font-weight: 800;
                 text-transform: uppercase;
-                letter-spacing: 0.05em;
+                letter-spacing: 0.06em;
                 opacity: 0.85;
             }
             .acard-big {
-                font-size: 1.7rem;
+                font-size: 1.72rem;
                 font-weight: 800;
                 letter-spacing: -0.02em;
                 line-height: 1.15;
-                margin: 0.3rem 0;
+                margin: 0.35rem 0;
             }
             .acard-desc {
-                font-size: 0.84rem;
+                font-size: 0.85rem;
                 font-weight: 500;
-                line-height: 1.4;
+                line-height: 1.45;
                 opacity: 0.94;
             }
 
@@ -515,19 +563,15 @@ def inject_custom_css() -> None:
                 background-color: #FFFFFF !important;
                 border: 1px solid #E5E7EB !important;
                 border-radius: 14px !important;
-                padding: 1.15rem 1.3rem !important;
+                padding: 1.2rem 1.35rem !important;
                 box-shadow: 0 4px 16px -6px rgba(15, 23, 42, 0.05);
-                transition: border-color 0.2s ease, box-shadow 0.2s ease;
-            }
-            [data-testid="stVerticalBlockBorderWrapper"]:hover {
-                border-color: #CBD5E1 !important;
-                box-shadow: 0 10px 24px -8px rgba(15, 23, 42, 0.08);
+                overflow: hidden;
             }
 
             h1, h2, h3, h4, h5, h6 { color: #111827 !important; letter-spacing: -0.015em; }
             p, label, .stMarkdown { color: #374151; }
 
-            /* Tabs untuk Admin / Slide AI tetap rapi */
+            /* Tabs untuk Admin / Slide AI — Teks Tab Aktif DIJAMIN PUTIH */
             .stTabs [data-baseweb="tab-list"] {
                 gap: 8px;
                 background-color: #F3F4F6;
@@ -546,12 +590,48 @@ def inject_custom_css() -> None:
                 border: none !important;
                 background-color: transparent;
             }
+            .stTabs [data-baseweb="tab"] * {
+                color: #4B5563 !important;
+            }
             .stTabs [aria-selected="true"] {
                 background-color: #111827 !important;
                 color: #FFFFFF !important;
-                box-shadow: 0 2px 8px rgba(17, 24, 39, 0.16);
+                box-shadow: 0 2px 8px rgba(17, 24, 39, 0.18);
+            }
+            .stTabs [aria-selected="true"] * {
+                color: #FFFFFF !important;
             }
             .stTabs [data-baseweb="tab-highlight"] { display: none; }
+
+            /* Pengaman Tabel & Codeblock di dalam Markdown AI agar TIDAK PERNAH TERPOTONG */
+            [data-testid="stMarkdownContainer"] table {
+                display: block;
+                width: 100%;
+                max-width: 100%;
+                overflow-x: auto;
+                border-collapse: collapse;
+                margin: 0.75rem 0;
+                font-size: 0.84rem;
+            }
+            [data-testid="stMarkdownContainer"] th {
+                background-color: #F3F4F6;
+                color: #111827;
+                font-weight: 700;
+                text-align: left;
+                padding: 8px 12px;
+                border: 1px solid #E5E7EB;
+                white-space: nowrap;
+            }
+            [data-testid="stMarkdownContainer"] td {
+                padding: 7px 12px;
+                border: 1px solid #E5E7EB;
+                color: #1F2937;
+            }
+            [data-testid="stMarkdownContainer"] pre {
+                max-width: 100%;
+                overflow-x: auto !important;
+                border-radius: 10px;
+            }
 
             [data-baseweb="select"] > div,
             [data-baseweb="input"] > div {
@@ -566,39 +646,39 @@ def inject_custom_css() -> None:
                 background: #F9FAFB;
                 border: 1px solid #E5E7EB;
                 border-radius: 12px;
-                padding: 0.85rem 1.05rem;
+                padding: 0.9rem 1.1rem;
                 height: 100%;
             }
             .stat-strip-label {
-                font-size: 0.74rem;
+                font-size: 0.73rem;
                 font-weight: 700;
                 text-transform: uppercase;
-                letter-spacing: 0.04em;
+                letter-spacing: 0.05em;
                 color: #6B7280;
-                margin-bottom: 0.2rem;
+                margin-bottom: 0.25rem;
             }
             .stat-strip-val {
-                font-size: 1.4rem;
+                font-size: 1.42rem;
                 font-weight: 800;
                 color: #111827;
                 font-variant-numeric: tabular-nums;
             }
             .stat-strip-sub {
-                font-size: 0.77rem;
+                font-size: 0.78rem;
                 color: #4B5563;
-                margin-top: 0.15rem;
+                margin-top: 0.18rem;
             }
 
-            /* Kotak Kesimpulan Awam */
+            /* Kotak Analisis Ringkas Akademik */
             .plain-verdict-box {
-                background: #F0F9FF;
+                background: #F8FAFC;
                 border-left: 4px solid #1473E6;
                 border-radius: 0 12px 12px 0;
-                padding: 0.85rem 1.15rem;
+                padding: 0.9rem 1.2rem;
                 margin: 0.65rem 0 1rem 0;
                 font-size: 0.91rem;
                 color: #1E293B;
-                line-height: 1.5;
+                line-height: 1.55;
             }
             .plain-verdict-good {
                 background: #ECFDF5;
@@ -613,8 +693,8 @@ def inject_custom_css() -> None:
                 background: #FFFFFF;
                 border: 1px solid #E5E7EB;
                 border-radius: 12px;
-                padding: 0.9rem 1.15rem;
-                margin: 0.75rem 0;
+                padding: 0.95rem 1.2rem;
+                margin: 0.85rem 0;
             }
             .target-progress-track {
                 width: 100%;
@@ -645,7 +725,7 @@ def inject_custom_css() -> None:
             .sync-pill-active {
                 display: inline-block;
                 background: #DCFCE7;
-                color: #166534;
+                color: #166534 !important;
                 font-size: 0.75rem;
                 font-weight: 700;
                 padding: 4px 11px;
@@ -791,7 +871,7 @@ def inject_custom_css() -> None:
                 background: #FAFAFA;
                 border-top: 1px solid #E5E7EB;
                 border-radius: 16px;
-                padding: 2rem 2.2rem;
+                padding: 2.1rem 2.3rem;
             }
             .footer-grid {
                 display: grid;
@@ -807,8 +887,8 @@ def inject_custom_css() -> None:
             .footer-item {
                 font-size: 0.80rem;
                 color: #4B5563;
-                margin-bottom: 0.42rem;
-                line-height: 1.45;
+                margin-bottom: 0.44rem;
+                line-height: 1.48;
             }
             .footer-bottom {
                 margin-top: 1.5rem;
@@ -1143,21 +1223,21 @@ def kategorikan_skor(nilai: float) -> str:
     return "< 400"
 
 
-def predikat_nilai_awam(nilai: float) -> tuple[str, str]:
+def predikat_akademik_skor(nilai: float) -> tuple[str, str]:
     if nilai >= 750:
-        return "Sangat Baik / Siap Bersaing", "#059669"
+        return "Sangat Kompetitif (Unggul)", "#059669"
     if nilai >= 650:
-        return "Baik / Cukup Kompetitif", "#0284C7"
+        return "Kompetitif (Baik)", "#0284C7"
     if nilai >= 550:
-        return "Cukup / Masih Perlu Ditingkatkan", "#D97706"
-    return "Perlu Pendalaman Materi Dasar", "#E11D48"
+        return "Cukup (Perlu Penguatan Terarah)", "#D97706"
+    return "Perlu Penguatan Konsep Fundamental", "#E11D48"
 
 
 def generate_template_excel_bytes() -> bytes:
     df_tpl = pd.DataFrame(columns=KOLOM_IMPORT_STANDAR)
     df_tpl.loc[0] = [
         "SISWA-01",
-        "Contoh Nama Siswa",
+        "Contoh Nama Peserta",
         "Internal",
         "TO 1",
         str(date.today()),
@@ -1243,7 +1323,7 @@ def parse_workbook_per_siswa(
 
         if nm_low in seen_sheets_low:
             catatan_double.append(
-                f"Tab sheet siswa double terdeteksi: '{sheet_name}' (sama dengan tab '{seen_sheets_low[nm_low]}')."
+                f"Lembar kerja peserta ganda terdeteksi: '{sheet_name}' (identik dengan '{seen_sheets_low[nm_low]}')."
             )
         else:
             seen_sheets_low[nm_low] = sheet_name
@@ -1268,7 +1348,7 @@ def parse_workbook_per_siswa(
             if h_low in seen_to_low:
                 h_fixed = f"TO {c - 1}"
                 catatan_double.append(
-                    f"Header kolom double pada sheet '{nama_siswa}': kolom '{h_clean}' muncul 2x — otomatis dibaca sebagai '{h_fixed}'."
+                    f"Tajuk kolom ganda pada lembar '{nama_siswa}': kolom '{h_clean}' tercatat dua kali dan disesuaikan menjadi '{h_fixed}'."
                 )
                 h_clean = h_fixed
                 h_low = normalisasi_kunci(h_clean)
@@ -1372,7 +1452,7 @@ def parse_workbook_per_siswa(
     if dup_mask.any():
         for _, r_dup in df_res[dup_mask].iterrows():
             catatan_double.append(
-                f"Record double di dalam file untuk **{r_dup['nama']}** ({r_dup['nama_to']}) otomatis digabung (diambil data terakhir)."
+                f"Entri ganda pada berkas untuk **{r_dup['nama']}** ({r_dup['nama_to']}) telah digabungkan secara otomatis."
             )
         df_res = df_res[~dup_mask].copy()
 
@@ -1385,7 +1465,7 @@ def proses_dataframe_import(
 ) -> tuple[pd.DataFrame | None, str | None, list[str]]:
     catatan_double: list[str] = []
     if df_mentah is None or df_mentah.empty:
-        return None, "File atau sheet yang dimuat kosong.", catatan_double
+        return None, "Berkas atau lembar kerja yang dimuat kosong.", catatan_double
 
     df_clean = df_mentah.copy()
     new_cols = []
@@ -1400,8 +1480,8 @@ def proses_dataframe_import(
     if kurang:
         return (
             None,
-            f"Format sheet tidak dikenali. Kolom wajib `{', '.join(kurang)}` tidak ditemukan "
-            "dan struktur multi-sheet per siswa (`Subtes / Komponen` di kolom A) juga tidak terdeteksi.",
+            f"Struktur berkas tidak sesuai. Kolom wajib `{', '.join(kurang)}` tidak ditemukan "
+            "dan format multi-lembar per peserta tidak terdeteksi.",
             catatan_double,
         )
 
@@ -1436,7 +1516,7 @@ def proses_dataframe_import(
     ]
 
     if df_clean.empty:
-        return None, "Tidak ada baris valid yang memiliki NIS, Nama Siswa, dan Seri TO.", catatan_double
+        return None, "Tidak ditemukan baris data valid yang memuat NIS, Nama Peserta, dan Seri TO.", catatan_double
 
     df_clean["kategori"] = (
         df_clean["kategori"]
@@ -1464,7 +1544,7 @@ def proses_dataframe_import(
     if dup_mask.any():
         for _, r_dup in df_clean[dup_mask].iterrows():
             catatan_double.append(
-                f"Baris double di dalam file untuk **{r_dup['nama']}** ({r_dup['nama_to']}) otomatis digabung (diambil baris terakhir)."
+                f"Baris ganda pada berkas untuk **{r_dup['nama']}** ({r_dup['nama_to']}) telah digabungkan secara otomatis."
             )
         df_clean = df_clean[~dup_mask].copy()
 
@@ -1485,13 +1565,13 @@ def parse_bytes_spreadsheet(
             df_siap, err, catatan_dbl = proses_dataframe_import(df_csv, pertahankan_id=pertahankan_id)
             return df_siap, err, "Tabel Datar (CSV)", catatan_dbl
         except Exception as e:
-            return None, f"Gagal membaca CSV: {e}", "CSV", []
+            return None, f"Gagal memproses berkas CSV: {e}", "CSV", []
 
     try:
         wb = openpyxl.load_workbook(io.BytesIO(raw_bytes), data_only=True)
         df_per_siswa, catatan_dbl = parse_workbook_per_siswa(wb, existing_df=existing_df)
         if df_per_siswa is not None and not df_per_siswa.empty:
-            return df_per_siswa, None, f"Multi-Sheet Per Siswa ({len(wb.sheetnames)} Sheet)", catatan_dbl
+            return df_per_siswa, None, f"Multi-Sheet Per Peserta ({len(wb.sheetnames)} Lembar)", catatan_dbl
     except Exception:
         pass
 
@@ -1502,9 +1582,9 @@ def parse_bytes_spreadsheet(
         )
         df_flat = pd.read_excel(xl, sheet_name=target_sheet)
         df_siap, err, catatan_dbl = proses_dataframe_import(df_flat, pertahankan_id=pertahankan_id)
-        return df_siap, err, f"Tabel Datar (Sheet: {target_sheet})", catatan_dbl
+        return df_siap, err, f"Tabel Datar (Lembar: {target_sheet})", catatan_dbl
     except Exception as e:
-        return None, f"Gagal membaca file Excel: {e}", "Excel", []
+        return None, f"Gagal memproses berkas Excel: {e}", "Excel", []
 
 
 def deteksi_data_double_db(df_db: pd.DataFrame) -> tuple[pd.DataFrame, list[int]]:
@@ -1527,13 +1607,13 @@ def deteksi_data_double_db(df_db: pd.DataFrame) -> tuple[pd.DataFrame, list[int]
 
     for _, idxs in grup_map.items():
         if len(idxs) > 1:
-            double_groups.append(("Nama Siswa + Seri TO Sama", idxs))
+            double_groups.append(("Nama Peserta dan Seri TO Identik", idxs))
             visited_indices.update(idxs)
 
     for _, idxs in nis_to_map.items():
         unvisited = [i for i in idxs if i not in visited_indices]
         if len(idxs) > 1 and unvisited:
-            double_groups.append(("NIS + Seri TO Sama", idxs))
+            double_groups.append(("NIS dan Seri TO Identik", idxs))
             visited_indices.update(idxs)
 
     if not double_groups:
@@ -1555,15 +1635,15 @@ def deteksi_data_double_db(df_db: pd.DataFrame) -> tuple[pd.DataFrame, list[int]
             report_rows.append(
                 {
                     "Grup": f"Grup #{grup_no}",
-                    "Alasan Deteksi": alasan,
-                    "Status Rekomendasi": "✅ Pertahankan (Utama)" if is_keep else "🗑️ Hapus (Double)",
+                    "Kriteria Deteksi": alasan,
+                    "Rekomendasi": "Pertahankan (Utama)" if is_keep else "Hapus (Duplikat)",
                     "ID DB": int(r["id"]),
                     "NIS": str(r["nis"]),
-                    "Nama Siswa": str(r["nama"]),
-                    "Kategori": str(r["kategori"]),
+                    "Nama Peserta": str(r["nama"]),
+                    "Kelompok": str(r["kategori"]),
                     "Seri TO": str(r["nama_to"]),
                     "Tanggal": str(r["tanggal"]),
-                    "Rata-rata": round(float(r["total_utbk"]), 2),
+                    "Komposit": round(float(r["total_utbk"]), 2),
                 }
             )
 
@@ -1732,12 +1812,12 @@ def unduh_bytes_dari_link(url: str) -> tuple[bytes | None, str | None]:
 
         if raw_bytes[:15].lstrip().lower().startswith((b"<!doctype html", b"<html")):
             return None, (
-                "Tautan tidak dapat diakses publik (Google mengembalikan halaman login HTML). "
-                "Pastikan pengaturan **Bagikan (Share)** diatur ke **Siapa saja yang memiliki link dapat melihat (Viewer)**."
+                "Tautan tidak dapat diakses publik karena Google mengembalikan halaman otentikasi. "
+                "Pastikan izin berbagi diatur ke **Siapa saja yang memiliki tautan dapat melihat (Viewer)**."
             )
         return raw_bytes, None
     except Exception as e:
-        return None, f"Gagal mengunduh data dari Google ({jenis}): {e}"
+        return None, f"Gagal mengunduh berkas dari Google ({jenis}): {e}"
 
 
 def jalankan_sinkronisasi_link(force: bool = False) -> dict:
@@ -1752,7 +1832,7 @@ def jalankan_sinkronisasi_link(force: bool = False) -> dict:
     last_check_ts = st.session_state.get("last_sync_check_ts", 0.0)
 
     if not force and (now_ts - last_check_ts) < cooldown_sec:
-        return {"ran": False, "ok": True, "msg": "Menunggu interval cek berikutnya."}
+        return {"ran": False, "ok": True, "msg": "Menunggu interval pemeriksaan berikutnya."}
 
     st.session_state["last_sync_check_ts"] = now_ts
 
@@ -1779,8 +1859,8 @@ def jalankan_sinkronisasi_link(force: bool = False) -> dict:
 
     if not force and payload_hash == prev_hash and not df_db_now.empty:
         set_setting("gsheet_last_sync_time", waktu_str)
-        set_setting("gsheet_last_status", f"Tersinkron ({fmt_detected}) — Data sudah mutakhir")
-        return {"ran": True, "ok": True, "inserted": 0, "updated": 0, "msg": "Data sudah mutakhir."}
+        set_setting("gsheet_last_status", f"Tersinkronisasi ({fmt_detected}) - Data telah mutakhir")
+        return {"ran": True, "ok": True, "inserted": 0, "updated": 0, "msg": "Data telah mutakhir."}
 
     jml_baru, jml_ubah, _ = simpan_batch_nilai_to(
         df_siap, "Perbarui jika NIS / Nama + Seri TO sudah ada (Upsert)"
@@ -1797,7 +1877,7 @@ def jalankan_sinkronisasi_link(force: bool = False) -> dict:
         "inserted": jml_baru,
         "updated": jml_ubah,
         "format": fmt_detected,
-        "msg": f"Sinkronisasi selesai: +{jml_baru} data baru, {jml_ubah} data diperbarui.",
+        "msg": f"Sinkronisasi selesai: +{jml_baru} entri baru, {jml_ubah} entri diperbarui.",
     }
 
 
@@ -1910,8 +1990,8 @@ def render_zone_legend_bar() -> None:
     ]
     st.markdown(
         f"<div class='zone-legend-bar'>"
-        f"<span style='font-size:0.77rem; font-weight:700; color:#111827; margin-right:4px;'>"
-        f"🎨 Arti Warna Skor (Merah = Dasar • Biru = Baik • Hijau = Unggul):"
+        f"<span style='font-size:0.77rem; font-weight:700; color:#111827; margin-right:6px;'>"
+        f"Klasifikasi Zona Skor (Merah: Dasar | Biru: Kompetitif | Hijau: Unggul):"
         f"</span>"
         f"{''.join(chips)}"
         f"</div>",
@@ -1929,16 +2009,16 @@ def susun_data_pie_dengan_siswa(df_sumber: pd.DataFrame, col_db: str) -> pd.Data
         jml = len(sub)
         if jml > 0:
             daftar_item = [
-                f"• {r['nama']} ({r['nama_to']}: {round(float(r[col_db]), 2):g})"
+                f"- {r['nama']} ({r['nama_to']}: {round(float(r[col_db]), 2):g})"
                 for _, r in sub.head(10).iterrows()
             ]
             if jml > 10:
-                daftar_item.append(f"• ...dan {jml - 10} lainnya")
+                daftar_item.append(f"- ...dan {jml - 10} peserta lainnya")
             daftar_str = "<br>" + "<br>".join(daftar_item)
         else:
             daftar_str = "-"
 
-        rows.append({"Kategori Skor": str(kat), "Jumlah": int(jml), "Daftar Siswa": str(daftar_str)})
+        rows.append({"Kategori Skor": str(kat), "Jumlah": int(jml), "Daftar Peserta": str(daftar_str)})
     return pd.DataFrame(rows)
 
 
@@ -1950,8 +2030,8 @@ def buat_tabel_sorotan(df_sumber: pd.DataFrame, col_db: str) -> pd.DataFrame:
         .reset_index(drop=True)
     )
     sorotan_df.insert(0, "No.", [str(i) for i in range(1, len(sorotan_df) + 1)])
-    sorotan_df.columns = ["No.", "Nama Siswa", "Try Out", "Nilai"]
-    sorotan_df["Nilai"] = sorotan_df["Nilai"].apply(lambda x: f"{round(float(x), 2):g}")
+    sorotan_df.columns = ["No.", "Nama Peserta", "Seri TO", "Skor"]
+    sorotan_df["Skor"] = sorotan_df["Skor"].apply(lambda x: f"{round(float(x), 2):g}")
     return sorotan_df
 
 
@@ -1989,7 +2069,7 @@ def buat_grafik_tren_to(
                 line=dict(width=0),
                 fill="tonexty",
                 fillcolor="rgba(20, 115, 230, 0.12)",
-                name="Jarak Nilai Terendah - Tertinggi",
+                name="Rentang Skor Minimum - Maksimum",
             )
         )
 
@@ -2002,7 +2082,7 @@ def buat_grafik_tren_to(
             textposition="top center",
             line=dict(color="#111827", width=3.2),
             marker=dict(size=10, color="#1473E6", line=dict(color="#FFFFFF", width=2.2)),
-            name="Rata-rata Nilai UTBK",
+            name="Rerata Skor Komposit",
         )
     )
     fig.add_hline(
@@ -2010,11 +2090,11 @@ def buat_grafik_tren_to(
         line_dash="dash",
         line_color="#059669",
         line_width=2,
-        annotation_text=f"Target Impian ({target_skor:g})",
+        annotation_text=f"Target Akademik ({target_skor:g})",
         annotation_position="top left",
         annotation_font=dict(color="#059669", size=11),
     )
-    fig.update_layout(yaxis_title="Skor Nilai")
+    fig.update_layout(yaxis_title="Skor Komposit")
     y_vals = (
         agg_tren["rata2"].tolist()
         + agg_tren["maks"].tolist()
@@ -2049,7 +2129,7 @@ def buat_grafik_tren_8_subtes(
             )
         )
 
-    fig.update_layout(yaxis_title="Skor Per Materi")
+    fig.update_layout(yaxis_title="Skor Sub-tes")
     terapkan_zona_skor_grafik(fig, all_y, mode_skala=mode_skala)
     return terapkan_gaya_plotly(fig, height=390)
 
@@ -2081,7 +2161,7 @@ def buat_grafik_radar_subtes(filtered_df: pd.DataFrame, target_skor: float = 750
             fill="toself",
             fillcolor="rgba(148, 163, 184, 0.18)",
             line=dict(color="#64748B", width=2),
-            name="Rata-rata Semua TO",
+            name="Rerata Keseluruhan TO",
         )
     )
     fig.add_trace(
@@ -2118,7 +2198,7 @@ def buat_grafik_bar_subtes(filtered_df: pd.DataFrame, target_skor: float = 750.0
         go.Bar(
             x=cats,
             y=vals_all,
-            name="Rata-rata Semua TO",
+            name="Rerata Keseluruhan TO",
             marker_color="#CBD5E1",
             text=[f"{v:.0f}" for v in vals_all],
             textposition="outside",
@@ -2142,7 +2222,7 @@ def buat_grafik_bar_subtes(filtered_df: pd.DataFrame, target_skor: float = 750.0
         annotation_text=f"Target ({target_skor:g})",
         annotation_position="top right",
     )
-    fig.update_layout(barmode="group", yaxis_title="Nilai", yaxis=dict(range=[0, 1000]))
+    fig.update_layout(barmode="group", yaxis_title="Skor", yaxis=dict(range=[0, 1000]))
     return terapkan_gaya_plotly(fig, height=340)
 
 
@@ -2157,7 +2237,7 @@ def buat_grafik_distribusi_kategori(filtered_df: pd.DataFrame) -> go.Figure:
         color="Kategori Skor",
         color_discrete_map=WARNA_KATEGORI,
         category_orders={"Kategori Skor": URUTAN_KATEGORI},
-        custom_data=["Daftar Siswa"],
+        custom_data=["Daftar Peserta"],
     )
     fig.update_traces(
         sort=False,
@@ -2175,7 +2255,7 @@ def buat_grafik_pie_subtes(filtered_df: pd.DataFrame) -> go.Figure:
         {
             "Sub-tes": UTBK_SHORT_LABELS[col],
             "Nama Lengkap": UTBK_LABELS[col],
-            "Rata-rata": round(float(filtered_df[col].mean()), 2),
+            "Rerata": round(float(filtered_df[col].mean()), 2),
         }
         for col in SUB_UTBK_COLS
     ]
@@ -2183,7 +2263,7 @@ def buat_grafik_pie_subtes(filtered_df: pd.DataFrame) -> go.Figure:
     fig = px.pie(
         df_sub_pie,
         names="Sub-tes",
-        values="Rata-rata",
+        values="Rerata",
         hole=0.48,
         color_discrete_sequence=PALET_GARIS_HARMONIS,
         custom_data=["Nama Lengkap"],
@@ -2191,7 +2271,7 @@ def buat_grafik_pie_subtes(filtered_df: pd.DataFrame) -> go.Figure:
     fig.update_traces(
         textposition="inside",
         textinfo="label+percent",
-        hovertemplate="<b>%{customdata[0]}</b><br>Rata-rata: %{value:.2f} (%{percent})<extra></extra>",
+        hovertemplate="<b>%{customdata[0]}</b><br>Rerata: %{value:.2f} (%{percent})<extra></extra>",
     )
     fig.update_layout(margin=dict(t=20, b=20, l=12, r=12))
     return terapkan_gaya_plotly(fig, height=320, is_pie=True)
@@ -2299,7 +2379,7 @@ def buat_chart_donut_utbk_pdf(df_sumber: pd.DataFrame, label_to: str) -> io.Byte
         counterclock=False,
         wedgeprops=dict(width=0.43, edgecolor="white", linewidth=2),
     )
-    ax.text(0, 0.09, "Rata-rata", ha="center", va="center", fontsize=8.8, color="#64748B", fontweight="bold")
+    ax.text(0, 0.09, "Rerata", ha="center", va="center", fontsize=8.8, color="#64748B", fontweight="bold")
     ax.text(0, -0.14, f"{mean_val:.2f}", ha="center", va="center", fontsize=13.5, color="#0F172A", fontweight="bold")
 
     legend_labels = [
@@ -2355,7 +2435,7 @@ def buat_chart_donut_subtes_tunggal_pdf(df_sumber: pd.DataFrame, col_db: str) ->
         counterclock=False,
         wedgeprops=dict(width=0.45, edgecolor="white", linewidth=1.5),
     )
-    ax.text(0, 0.11, "Mean", ha="center", va="center", fontsize=7.5, color="#64748B", fontweight="bold")
+    ax.text(0, 0.11, "Rerata", ha="center", va="center", fontsize=7.5, color="#64748B", fontweight="bold")
     ax.text(0, -0.15, f"{mean_sub:.1f}", ha="center", va="center", fontsize=11, color="#0F172A", fontweight="bold")
 
     legend_labels = [
@@ -2445,7 +2525,7 @@ class LaporanUTBKPDF(FPDF):
             self.cell(
                 0,
                 5.5,
-                pdf_text("Laporan Evaluasi & Analisis Nilai UTBK (8 Sub-tes: LBI 1 & LBI 2 Terpisah)"),
+                pdf_text("Laporan Evaluasi & Analisis Capaian UTBK (8 Sub-tes: LBI 1 & LBI 2 Terpisah)"),
                 align="L",
             )
             self.ln(4)
@@ -2462,7 +2542,7 @@ class LaporanUTBKPDF(FPDF):
         self.cell(
             95,
             6.5,
-            pdf_text(f"Laporan Evaluasi UTBK | Dicetak {date.today().strftime('%d-%m-%Y')}"),
+            pdf_text(f"Laporan Evaluasi Akademik UTBK | Dicetak {date.today().strftime('%d-%m-%Y')}"),
             align="L",
         )
         self.cell(91, 6.5, pdf_text(f"Halaman {self.page_no()} dari {{nb}}"), align="R")
@@ -2497,7 +2577,7 @@ def gambar_kartu_subtes_pdf(
 
     pdf.set_font("Helvetica", "B", 8)
     pdf.set_text_color(2, 132, 199)
-    pdf.cell(21, 5.5, pdf_text(f"Mean: {mean_sub:.1f}"), align="R")
+    pdf.cell(21, 5.5, pdf_text(f"Rerata: {mean_sub:.1f}"), align="R")
 
     img_sub = buat_chart_donut_subtes_tunggal_pdf(df_capai, col_db)
     pdf.image(img_sub, x=x_card + 2, y=y_card + 10, w=w_card - 4)
@@ -2515,7 +2595,7 @@ def gambar_kartu_subtes_pdf(
     y_tbl = y_ket + 5.2
     x_tbl = x_card + 2.0
     cw = [8.0, 44.0, 21.0, 13.0]
-    headers = ["No.", "Nama Siswa", "Seri TO", "Skor"]
+    headers = ["No.", "Nama Peserta", "Seri TO", "Skor"]
 
     pdf.set_xy(x_tbl, y_tbl)
     pdf.set_fill_color(228, 240, 253)
@@ -2550,14 +2630,14 @@ def gambar_kartu_subtes_pdf(
 
 def generate_laporan_utbk_pdf(
     filtered_df: pd.DataFrame,
-    sel_siswa: str = "Semua Siswa",
-    sel_kategori: str = "Semua Kategori",
+    sel_siswa: str = "Semua Peserta",
+    sel_kategori: str = "Semua Kelompok",
     target_skor: float = 750.0,
     ringkasan_ai: str = "",
-    sel_to_fokus: str = "Semua TO Terpilih",
+    sel_to_fokus: str = "Semua Seri TO",
 ) -> bytes:
     df_capai = filtered_df.copy()
-    if sel_to_fokus not in ("Semua TO", "Semua TO Terpilih"):
+    if sel_to_fokus not in ("Semua TO", "Semua TO Terpilih", "Semua Seri TO"):
         df_capai = df_capai[df_capai["nama_to"] == sel_to_fokus]
     if df_capai.empty:
         df_capai = filtered_df.copy()
@@ -2592,20 +2672,20 @@ def generate_laporan_utbk_pdf(
     pdf.set_xy(16, 14.5)
     pdf.set_font("Helvetica", "B", 14.5)
     pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 7, pdf_text("LAPORAN EVALUASI & ANALISIS NILAI UTBK (8 SUB-TES)"), ln=True)
+    pdf.cell(0, 7, pdf_text("LAPORAN EVALUASI & ANALISIS CAPAIAN UTBK (8 SUB-TES)"), ln=True)
 
     pdf.set_x(16)
     pdf.set_font("Helvetica", "", 9.2)
     pdf.set_text_color(51, 65, 85)
     info_filter = (
-        f"Kategori: {sel_kategori}  |  Siswa: {sel_siswa}  |  Target UTBK: {target_skor:g}  |  "
-        f"Cakupan TO: {sel_to_fokus} ({len(df_capai)} record)"
+        f"Kelompok: {sel_kategori}  |  Peserta: {sel_siswa}  |  Target Skor: {target_skor:g}  |  "
+        f"Cakupan TO: {sel_to_fokus} ({len(df_capai)} entri)"
     )
     pdf.cell(0, 5.5, pdf_text(info_filter), ln=True)
     pdf.ln(6.5)
 
     kpi_items = [
-        ("RATA-RATA KOMPOSIT", f"{mean_utbk:.2f}", f"Gap Target: {max(0.0, target_skor - mean_utbk):.2f} poin", (2, 132, 199)),
+        ("RERATA KOMPOSIT", f"{mean_utbk:.2f}", f"Defisit Target: {max(0.0, target_skor - mean_utbk):.2f} poin", (2, 132, 199)),
         ("SKOR TERTINGGI", f"{max_utbk:.2f}", f"{str(best_row['nama'])[:18]} ({best_row['nama_to']})", (5, 150, 105)),
         ("NILAI TENGAH", f"{median_utbk:.2f}", "Median Sampel", (99, 102, 241)),
         ("SKOR TERENDAH", f"{min_utbk:.2f}", "Batas Bawah Sampel", (217, 119, 6)),
@@ -2638,7 +2718,7 @@ def generate_laporan_utbk_pdf(
 
     pdf.set_font("Helvetica", "B", 11)
     pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 6.5, pdf_text("1. Ringkasan Capaian & Target UTBK"), ln=True)
+    pdf.cell(0, 6.5, pdf_text("1. Ringkasan Capaian & Target Skor UTBK"), ln=True)
 
     gap_target_pdf = target_skor - mean_utbk
     status_target_pdf = (
@@ -2647,10 +2727,10 @@ def generate_laporan_utbk_pdf(
         else f"telah melampaui target {target_skor:g} sebesar {abs(gap_target_pdf):.2f} poin."
     )
     ket_ringkasan = (
-        f"Berdasarkan {len(df_capai)} data evaluasi UTBK pada cakupan '{sel_to_fokus}', rata-rata skor komposit tercatat sebesar "
-        f"{mean_utbk:.2f} (median {median_utbk:.2f}) dan {status_target_pdf} Kelompok rentang skor terbanyak berada pada interval "
-        f"{kat_dominan} sebanyak {jml_dominan} data ({pct_dominan:.1f}%). "
-        f"Sub-tes terkuat adalah {sub_terkuat[0]} ({sub_terkuat[1]:.2f}), sedangkan sub-tes prioritas perbaikan adalah "
+        f"Berdasarkan {len(df_capai)} data evaluasi UTBK pada cakupan '{sel_to_fokus}', rerata skor komposit tercatat sebesar "
+        f"{mean_utbk:.2f} (median {median_utbk:.2f}) dan {status_target_pdf} Sebaran rentang skor terbanyak berada pada interval "
+        f"{kat_dominan} sebanyak {jml_dominan} entri ({pct_dominan:.1f}%). "
+        f"Sub-tes terkuat adalah {sub_terkuat[0]} ({sub_terkuat[1]:.2f}), sedangkan sub-tes prioritas peningkatan adalah "
         f"{sub_terlemah[0]} ({sub_terlemah[1]:.2f})."
     )
     pdf.set_fill_color(248, 250, 252)
@@ -2670,7 +2750,7 @@ def generate_laporan_utbk_pdf(
 
     pdf.set_font("Helvetica", "B", 10)
     pdf.set_text_color(15, 23, 42)
-    pdf.cell(0, 6, pdf_text("Sorotan Capaian Komposit UTBK (5 Tertinggi)"), ln=True)
+    pdf.cell(0, 6, pdf_text("Sorotan Capaian Komposit UTBK (5 Peringkat Teratas)"), ln=True)
 
     top5_df = (
         df_capai[["nama", "nis", "nama_to", "total_utbk"]]
@@ -2682,7 +2762,7 @@ def generate_laporan_utbk_pdf(
     pdf.set_text_color(3, 105, 161)
     pdf.set_font("Helvetica", "B", 8.5)
     col_w_top = [12, 78, 34, 34, 28]
-    headers_top = ["No.", "Nama Siswa", "NIS", "Seri TO", "Komposit"]
+    headers_top = ["No.", "Nama Peserta", "NIS", "Seri TO", "Komposit"]
     for h_txt, cw in zip(headers_top, col_w_top):
         pdf.cell(cw, 6.5, pdf_text(h_txt), fill=True, align="R" if h_txt == "Komposit" else "L")
     pdf.ln()
@@ -2740,14 +2820,14 @@ def generate_laporan_utbk_pdf(
 
     df_lampiran = df_capai.sort_values(by="total_utbk", ascending=False).reset_index(drop=True)
     col_w_lamp = [8, 40, 18, 20, 10.5, 10.5, 10.5, 10.5, 11.0, 11.0, 10.5, 10.5, 15.0]
-    headers_lamp = ["No", "Nama Siswa", "NIS", "Seri TO", "PU", "PK", "PPU", "PBM", "LBI1", "LBI2", "LBE", "PM", "Rata2"]
+    headers_lamp = ["No", "Nama Peserta", "NIS", "Seri TO", "PU", "PK", "PPU", "PBM", "LBI1", "LBI2", "LBE", "PM", "Rerata"]
 
     def cetak_header_lampiran() -> None:
         pdf.set_fill_color(228, 240, 253)
         pdf.set_text_color(3, 105, 161)
         pdf.set_font("Helvetica", "B", 7.0)
         for h_txt, cw in zip(headers_lamp, col_w_lamp):
-            align_h = "R" if h_txt not in ("No", "Nama Siswa", "NIS", "Seri TO") else "L"
+            align_h = "R" if h_txt not in ("No", "Nama Peserta", "NIS", "Seri TO") else "L"
             pdf.cell(cw, 6.2, pdf_text(h_txt), fill=True, align=align_h)
         pdf.ln()
 
@@ -2803,18 +2883,18 @@ def ringkas_data_untuk_gemini(
 ) -> str:
     urutan_to = urutkan_seri_to(filtered_df)
     lines = [
-        f"Filter Kategori: {sel_kategori} | Filter Siswa: {sel_siswa} | Target Skor: {target_skor:g}",
-        f"Total Record: {len(filtered_df)} | Jumlah Siswa Unik: {filtered_df['nama'].nunique()}",
-        f"Rata-rata Komposit Keseluruhan: {filtered_df['total_utbk'].mean():.2f} | "
+        f"Filter Kelompok: {sel_kategori} | Filter Peserta: {sel_siswa} | Target Skor: {target_skor:g}",
+        f"Total Entri: {len(filtered_df)} | Jumlah Peserta Unik: {filtered_df['nama'].nunique()}",
+        f"Rerata Komposit Keseluruhan: {filtered_df['total_utbk'].mean():.2f} | "
         f"Median: {filtered_df['total_utbk'].median():.2f} | "
         f"Tertinggi: {filtered_df['total_utbk'].max():.2f} | "
         f"Terendah: {filtered_df['total_utbk'].min():.2f}",
-        "\n--- RATA-RATA 8 SUB-TES (KESELURUHAN FILTER) ---",
+        "\n--- RERATA 8 SUB-TES (KESELURUHAN FILTER) ---",
     ]
     for col_db, lbl in utbk_labels.items():
         lines.append(
-            f"- {lbl}: Mean={filtered_df[col_db].mean():.2f}, "
-            f"Max={filtered_df[col_db].max():.2f}, Min={filtered_df[col_db].min():.2f}"
+            f"- {lbl}: Rerata={filtered_df[col_db].mean():.2f}, "
+            f"Maks={filtered_df[col_db].max():.2f}, Min={filtered_df[col_db].min():.2f}"
         )
 
     lines.append("\n--- PERKEMBANGAN PER SERI TRY OUT ---")
@@ -2828,7 +2908,7 @@ def ringkas_data_untuk_gemini(
         )
 
     if filtered_df["nama"].nunique() > 1:
-        lines.append("\n--- RINGKASAN PER SISWA (TOP 15) ---")
+        lines.append("\n--- RINGKASAN PER PESERTA (15 TERATAS) ---")
         grp_siswa = (
             filtered_df.groupby(["nis", "nama"], as_index=False)["total_utbk"]
             .agg(rata2="mean", maks="max", jml_to="count")
@@ -2837,10 +2917,10 @@ def ringkas_data_untuk_gemini(
         )
         for _, r in grp_siswa.iterrows():
             lines.append(
-                f"- {r['nama']} ({r['nis']}): Rata2={r['rata2']:.2f}, Max={r['maks']:.2f}, TO={int(r['jml_to'])}"
+                f"- {r['nama']} ({r['nis']}): Rerata={r['rata2']:.2f}, Maks={r['maks']:.2f}, TO={int(r['jml_to'])}"
             )
     else:
-        lines.append("\n--- DETAIL RIWAYAT TRY OUT SISWA ---")
+        lines.append("\n--- DETAIL RIWAYAT TRY OUT PESERTA ---")
         df_s = urutkan_df_by_to(filtered_df, urutan_to)
         for _, r in df_s.iterrows():
             det = ", ".join(f"{UTBK_SHORT_LABELS[c]}={float(r[c]):g}" for c in SUB_UTBK_COLS)
@@ -2914,7 +2994,7 @@ def _ekstrak_model_valid_dari_client(client: genai.Client) -> list[str]:
 def _fetch_daftar_model_cached(keys_sig: str, api_keys_tuple: tuple[str, ...]) -> tuple[list[str], str | None]:
     terurut: list[str] = list(MODEL_TERBAIK_ANALISIS)
     if not api_keys_tuple:
-        return terurut, "API Key Gemini belum diatur oleh Admin."
+        return terurut, "Kunci API Gemini belum dikonfigurasi oleh Administrator."
 
     last_err: str | None = None
     for key_item in api_keys_tuple:
@@ -2981,52 +3061,54 @@ def _susun_konfigurasi_5_worker(model_prioritas: str, daftar_aktif: list[str]) -
         {
             "worker_idx": 0,
             "slot_type": "fast",
-            "slot_label": "⚡ Ringkasan Cepat",
+            "slot_label": "Ringkasan Eksekutif (Cepat)",
             "models": chain_fast,
             "style_instruction": (
-                "Gaya: JAWABAN TERCEPAT & RINGKAS UNTUK ORANG AWAM. Gunakan bahasa yang sangat sederhana, "
-                "langsung ke inti angka, status bagus/perlu latihan, dan 3 poin aksi paling mudah maksimal 200 kata."
+                "Gaya: RINGKASAN EKSEKUTIF PROFESIONAL & RINGKAS. Gunakan Bahasa Indonesia baku dan akademik "
+                "tanpa emoji. Sajikan poin inti angka capaian, status kesiapan terhadap target, serta 3 rekomendasi "
+                "prioritas dalam maksimal 200 kata."
             ),
         },
         {
             "worker_idx": 1,
             "slot_type": "deep",
-            "slot_label": "🧠 Penjelasan Lengkap & Mendalam",
+            "slot_label": "Analisis Akademik Komprehensif",
             "models": chain_deep,
             "style_instruction": (
-                "Gaya: ANALISIS MENDALAM NAMUN TETAP MUDAH DIPAHAMI ORANG AWAM. Bedah nilai lintas seri TO dan "
-                "8 materi tes (PU, PK, PPU, PBM, LBI 1, LBI 2, LBE, PM), jelaskan arti setiap angka dengan ramah "
-                "tanpa jargon rumit, tunjukkan materi penghambat utama, dan susun rencana belajar mingguan yang jelas."
+                "Gaya: ANALISIS AKADEMIK MENDALAM & TERSTRUKTUR. Gunakan Bahasa Indonesia baku dan profesional tanpa emoji. "
+                "Lakukan evaluasi menyeluruh lintas seri Try Out dan 8 sub-tes (PU, PK, PPU, PBM, LBI 1, LBI 2, LBE, PM), "
+                "jelaskan implikasi capaian secara objektif dan komunikatif, identifikasi sub-tes penghambat utama, "
+                "serta susun rencana pembelajaran terukur."
             ),
         },
         {
             "worker_idx": 2,
             "slot_type": "compare",
-            "slot_label": "Slide 1 • Strategi Capai Target",
+            "slot_label": "Perspektif 1: Proyeksi & Strategi Target",
             "models": chain_cmp1,
             "style_instruction": (
-                "Gaya: PEMBANDING 1 (STRATEGI & PROYEKSI SKOR). Fokus pada perbandingan antar seri TO, "
-                "selisih poin terhadap target, dan pembagian porsi belajar harian agar target tercapai."
+                "Gaya: PERSPEKTIF 1 (STRATEGI & PROYEKSI SKOR). Gunakan bahasa akademik baku tanpa emoji. "
+                "Fokus pada perbandingan antarpaket Try Out, defisit poin terhadap target, dan alokasi porsi latihan harian."
             ),
         },
         {
             "worker_idx": 3,
             "slot_type": "compare",
-            "slot_label": "Slide 2 • Keunggulan & Potensi",
+            "slot_label": "Perspektif 2: Pemetaan Keunggulan",
             "models": chain_cmp2,
             "style_instruction": (
-                "Gaya: PEMBANDING 2 (PROFIL KEUNGGULAN). Soroti materi terkuat yang sudah aman, konsistensi nilai, "
-                "dan cara menjaga skor unggul tersebut saat ujian."
+                "Gaya: PERSPEKTIF 2 (PROFIL KOMPETENSI UNGGUL). Gunakan bahasa akademik baku tanpa emoji. "
+                "Soroti sub-tes dengan performa terkuat, konsistensi skor, serta strategi mempertahankan stabilitas capaian."
             ),
         },
         {
             "worker_idx": 4,
             "slot_type": "compare",
-            "slot_label": "Slide 3 • Perbaikan Tercepat",
+            "slot_label": "Perspektif 3: Mitigasi Kelemahan",
             "models": chain_cmp3,
             "style_instruction": (
-                "Gaya: PEMBANDING 3 (QUICK WINS). Tunjukkan materi mana yang paling mudah dinaikkan nilainya dalam "
-                "waktu singkat beserta trik belajar praktisnya."
+                "Gaya: PERSPEKTIF 3 (MITIGASI KELEMAHAN & PERCEPATAN SKOR). Gunakan bahasa akademik baku tanpa emoji. "
+                "Identifikasi sub-tes dengan kontribusi terendah dan rumuskan langkah taktis peningkatan skor tercepat."
             ),
         },
     ]
@@ -3157,7 +3239,7 @@ def generate_analisis_gemini_parallel(
     if not api_keys:
         return {
             "ok": False,
-            "error": "API Key Gemini belum diatur. Silakan masuk sebagai Admin dan isi API Key di menu API Key & Memori AI.",
+            "error": "Kunci API Gemini belum dikonfigurasi. Silakan masuk sebagai Administrator dan lengkapi pengaturan API.",
         }
 
     pertanyaan_clean = "" if paksa_laporan_formal else catatan_tambahan.strip()
@@ -3204,28 +3286,30 @@ def generate_analisis_gemini_parallel(
 
     if pertanyaan_clean:
         subjek_konteks = (
-            f"siswa **{sel_siswa}**"
-            if sel_siswa != "Semua Siswa"
-            else "kelompok/kelas sesuai data yang sedang dibuka"
+            f"peserta **{sel_siswa}**"
+            if sel_siswa not in ("Semua Siswa", "Semua Peserta")
+            else "kelompok peserta sesuai filter aktif"
         )
         base_prompt = (
-            f"Anda adalah Konsultan Pendidikan UTBK yang ramah dan menjelaskan dengan bahasa sangat mudah dimengerti orang awam/orang tua.\n"
-            f"Subjek yang dievaluasi: {subjek_konteks} dengan target nilai **{target_skor:g}**.\n\n"
-            f"Pertanyaan Pengguna:\n\"{pertanyaan_clean}\"\n\n"
+            f"Anda adalah Konsultan Evaluasi Akademik UTBK SNBT profesional.\n"
+            f"Subjek evaluasi: {subjek_konteks} dengan target skor **{target_skor:g}**.\n\n"
+            f"Pertanyaan / Fokus Kajian:\n\"{pertanyaan_clean}\"\n\n"
             f"Data Nilai Aktual (8 Sub-tes: PU, PK, PPU, PBM, LBI 1, LBI 2, LBE, PM):\n{ringkasan_stat}\n\n"
-            f"Aturan Wajib: Gunakan angka presisi dari data di atas (pisahkan LBI 1 dan LBI 2), "
-            f"jelaskan singkatan sub-tes jika disebut, gunakan Markdown rapi, dan langsung jawab intinya tanpa basa-basi pembuka."
+            f"Kaidah Penulisan Wajib: Gunakan Bahasa Indonesia baku, profesional, objektif, dan akademik. "
+            f"Dilarang keras menggunakan emoji. Gunakan angka presisi dari dataset (pisahkan LBI 1 dan LBI 2), "
+            f"sajikan dalam format Markdown yang ringkas dan terstruktur (maksimal 4 kolom jika membuat tabel), "
+            f"dan langsung mulai pada pokok analisis tanpa kalimat pembuka."
         )
     else:
         base_prompt = (
-            f"Anda adalah Konsultan Pendidikan UTBK yang ramah dan menjelaskan dengan bahasa yang mudah dimengerti oleh siswa maupun orang tua.\n"
-            f"Target nilai UTBK: **{target_skor:g}**.\n\n"
+            f"Anda adalah Konsultan Evaluasi Akademik UTBK SNBT profesional.\n"
+            f"Target skor UTBK: **{target_skor:g}**.\n\n"
             f"Data Nilai Aktual (8 Sub-tes: PU, PK, PPU, PBM, LBI 1, LBI 2, LBE, PM):\n{ringkasan_stat}\n\n"
-            f"Susun ringkasan evaluasi berbahasa Indonesia yang jelas dan mudah dipahami mencakup: "
-            f"(1) Apakah nilai saat ini sudah aman menuju target {target_skor:g}, "
-            f"(2) Kekuatan & kelemahan di 8 materi ujian (termasuk membandingkan LBI 1 vs LBI 2), "
-            f"(3) Materi mana yang paling cepat mendongkrak nilai, dan "
-            f"(4) Langkah belajar praktis untuk 2 minggu ke depan. Tanpa basa-basi pembuka."
+            f"Susun laporan evaluasi akademik dalam Bahasa Indonesia baku tanpa emoji, mencakup: "
+            f"(1) Status Capaian terhadap Target {target_skor:g}, "
+            f"(2) Analisis Komparatif 8 Sub-tes (termasuk perbandingan LBI 1 dan LBI 2), "
+            f"(3) Identifikasi Sub-tes Prioritas Peningkatan, dan "
+            f"(4) Rencana Pembelajaran Terstruktur Dua Pekan ke Depan. Gunakan tabel maksimal 4 kolom jika diperlukan."
         )
 
     daftar_aktif, _ = get_daftar_model_gemini_tersedia()
@@ -3259,7 +3343,7 @@ def generate_analisis_gemini_parallel(
     if not hasil_terkumpul:
         return {
             "ok": False,
-            "error": "Semua 5 jalur AI sedang sibuk atau kuota sementara penuh. Silakan coba lagi beberapa detik lagi.",
+            "error": "Seluruh jalur layanan AI sedang sibuk atau mencapai batas kuota sementara. Silakan coba kembali beberapa saat lagi.",
         }
 
     created_str = datetime.now().strftime("%d-%m-%Y %H:%M:%S")
@@ -3286,12 +3370,12 @@ def generate_analisis_gemini_parallel(
 
 
 # ==============================================================================
-# 9. RENDER ANTARMUKA ALA ADOBE (TOPBAR, HERO, 5 TOMBOL NAVIGASI, 3 KARTU, FOOTER)
+# 9. RENDER ANTARMUKA ALA ADOBE (PROFESIONAL, AKADEMIK, TANPA EMOJI)
 # ==============================================================================
 def render_sidebar(df_all: pd.DataFrame) -> None:
     with st.sidebar:
-        st.markdown("### 🎯 Portal Nilai UTBK")
-        st.caption("Menu Tambahan")
+        st.markdown("### Portal Evaluasi UTBK")
+        st.caption("Panel Navigasi Sekunder")
         st.markdown("---")
 
         role_aktif = st.session_state.get("role", "pelihat")
@@ -3299,34 +3383,34 @@ def render_sidebar(df_all: pd.DataFrame) -> None:
         is_admin = st.session_state.get("logged_in", False) and role_aktif == "admin"
 
         if is_admin:
-            st.success(f"👤 **{email_aktif}**\n\nMasuk sebagai **Admin**")
-            if st.button("📊 Buka Halaman Utama", use_container_width=True):
+            st.success(f"Pengguna: **{email_aktif}**\n\nHak Akses: **Administrator**")
+            if st.button("Halaman Utama Evaluasi", use_container_width=True):
                 st.session_state.active_page_mode = "dashboard"
                 st.rerun()
-            if st.button("⚙️ Buka Panel Admin", use_container_width=True):
+            if st.button("Panel Pengelola Data", use_container_width=True):
                 st.session_state.active_page_mode = "admin"
                 st.rerun()
-            if st.button("🚪 Keluar Akun Admin", use_container_width=True):
+            if st.button("Keluar Sesi Administrator", use_container_width=True):
                 logout_user()
 
             st.markdown("---")
             n_keys = len(get_all_gemini_api_keys())
             sync_on = get_setting("gsheet_sync_enabled", "0") == "1"
-            st.caption(f"• Data tersimpan: **{len(df_all)}** baris")
-            st.caption(f"• Slot API Gemini: **{n_keys}/3** aktif")
-            st.caption(f"• Auto-Sync Sheets: **{'Aktif' if sync_on else 'Nonaktif'}**")
+            st.caption(f"- Total entri basis data: **{len(df_all)}** baris")
+            st.caption(f"- Slot Kunci API Gemini: **{n_keys}/3** aktif")
+            st.caption(f"- Sinkronisasi Sheets: **{'Aktif' if sync_on else 'Nonaktif'}**")
         else:
             st.info(
-                "👋 **Mode Pembaca (Umum)**\n\n"
-                "Semua grafik & tombol menu berada langsung di halaman utama."
+                "**Akses Publik (Baca Saja)**\n\n"
+                "Seluruh grafik analisis, ringkasan capaian, dan unduhan laporan tersedia langsung pada halaman utama."
             )
-            with st.expander("🔐 Masuk Sebagai Admin", expanded=False):
+            with st.expander("Masuk Administrator", expanded=False):
                 with st.form("form_login_sidebar"):
-                    in_user = st.text_input("Username / Email", placeholder="fawwaz.i.azzaka")
-                    in_pass = st.text_input("Password", type="password", placeholder="••••••••")
-                    if st.form_submit_button("Masuk Admin", type="primary", use_container_width=True):
+                    in_user = st.text_input("Nama Pengguna / Email", placeholder="fawwaz.i.azzaka")
+                    in_pass = st.text_input("Kata Sandi", type="password", placeholder="••••••••")
+                    if st.form_submit_button("Masuk", type="primary", use_container_width=True):
                         if not login_user(in_user, in_pass):
-                            st.error("❌ Username atau password salah!")
+                            st.error("Nama pengguna atau kata sandi tidak sesuai.")
 
 
 def render_adobe_topbar(df_all: pd.DataFrame) -> None:
@@ -3334,14 +3418,14 @@ def render_adobe_topbar(df_all: pd.DataFrame) -> None:
     sync_aktif = get_setting("gsheet_sync_enabled", "0") == "1"
 
     if is_admin:
-        c_brand, c_btn1, c_btn2, c_btn3 = st.columns([3.0, 1.15, 1.15, 0.85])
+        c_brand, c_btn1, c_btn2, c_btn3 = st.columns([2.9, 1.15, 1.15, 0.85])
         with c_brand:
-            sync_html = '<span class="sync-pill-active">● Auto-Sync</span>' if sync_aktif else ""
+            sync_html = '<span class="sync-pill-active">Sinkronisasi Aktif</span>' if sync_aktif else ""
             st.markdown(
                 f"""
                 <div class="adobe-brand-row">
                     <span class="adobe-brand-mark">U</span>
-                    <span class="adobe-brand-title">Portal Nilai TO &amp; UTBK</span>
+                    <span class="adobe-brand-title">Portal Evaluasi Akademik UTBK</span>
                     <span class="adobe-brand-tag">Admin: {html.escape(str(st.session_state.get('email', 'Admin')))}</span>
                     {sync_html}
                 </div>
@@ -3351,7 +3435,7 @@ def render_adobe_topbar(df_all: pd.DataFrame) -> None:
         with c_btn1:
             is_dash = st.session_state.get("active_page_mode", "dashboard") == "dashboard"
             if st.button(
-                "📊 Halaman Nilai",
+                "Halaman Evaluasi",
                 type="primary" if is_dash else "secondary",
                 use_container_width=True,
                 key="top_go_dash",
@@ -3361,7 +3445,7 @@ def render_adobe_topbar(df_all: pd.DataFrame) -> None:
         with c_btn2:
             is_adm_pg = st.session_state.get("active_page_mode", "dashboard") == "admin"
             if st.button(
-                "⚙️ Kelola Data",
+                "Panel Pengelola",
                 type="primary" if is_adm_pg else "secondary",
                 use_container_width=True,
                 key="top_go_admin",
@@ -3369,42 +3453,44 @@ def render_adobe_topbar(df_all: pd.DataFrame) -> None:
                 st.session_state.active_page_mode = "admin"
                 st.rerun()
         with c_btn3:
-            if st.button("🚪 Keluar", use_container_width=True, key="top_logout"):
+            if st.button("Keluar", use_container_width=True, key="top_logout"):
                 logout_user()
     else:
-        c_brand, c_login = st.columns([4.4, 1.1])
+        c_brand, c_login = st.columns([4.2, 1.2])
         with c_brand:
             jml_s = df_all["nama"].nunique() if not df_all.empty else 0
-            sync_html = '<span class="sync-pill-active">● Data Terkini</span>' if sync_aktif else ""
+            sync_html = '<span class="sync-pill-active">Data Terkini</span>' if sync_aktif else ""
             st.markdown(
                 f"""
                 <div class="adobe-brand-row">
                     <span class="adobe-brand-mark">U</span>
-                    <span class="adobe-brand-title">Portal Nilai TO &amp; UTBK</span>
-                    <span class="adobe-brand-tag">{jml_s} Siswa Terdata</span>
+                    <span class="adobe-brand-title">Portal Evaluasi Akademik UTBK</span>
+                    <span class="adobe-brand-tag">{jml_s} Peserta Terdaftar</span>
                     {sync_html}
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
         with c_login:
-            lbl_btn = "✖ Tutup Login" if st.session_state.get("show_login_inline") else "🔐 Masuk Admin"
+            lbl_btn = "Tutup Panel Masuk" if st.session_state.get("show_login_inline") else "Masuk Administrator"
             if st.button(lbl_btn, use_container_width=True, key="top_toggle_login"):
                 st.session_state.show_login_inline = not st.session_state.get("show_login_inline", False)
                 st.rerun()
 
-        if st.session_state.get("show_login_inline"):
-            with st.container(border=True):
-                st.markdown("#### 🔐 Masuk Khusus Pengelola / Admin")
-                st.caption("Pengunjung umum tidak perlu login untuk melihat grafik dan mengunduh rapor.")
-                with st.form("form_login_inline"):
-                    l1, l2, l3 = st.columns([1.4, 1.4, 0.9])
-                    in_u = l1.text_input("Username / Email", placeholder="fawwaz.i.azzaka")
-                    in_p = l2.text_input("Password", type="password", placeholder="••••••••")
-                    l3.markdown("<div style='height:27px;'></div>", unsafe_allow_html=True)
-                    if l3.form_submit_button("Masuk Sekarang", type="primary", use_container_width=True):
-                        if not login_user(in_u, in_p):
-                            st.error("❌ Username atau password salah!")
+    st.markdown("<div class='topbar-divider'></div>", unsafe_allow_html=True)
+
+    if not is_admin and st.session_state.get("show_login_inline"):
+        with st.container(border=True):
+            st.markdown("#### Otentikasi Pengelola Sistem")
+            st.caption("Akses ini dikhususkan bagi administrator untuk mengunggah atau menyunting basis data. Pengunjung umum dapat mengakses seluruh laporan secara langsung.")
+            with st.form("form_login_inline"):
+                l1, l2, l3 = st.columns([1.4, 1.4, 0.9])
+                in_u = l1.text_input("Nama Pengguna / Email", placeholder="fawwaz.i.azzaka")
+                in_p = l2.text_input("Kata Sandi", type="password", placeholder="••••••••")
+                l3.markdown("<div style='height:27px;'></div>", unsafe_allow_html=True)
+                if l3.form_submit_button("Masuk Sekarang", type="primary", use_container_width=True):
+                    if not login_user(in_u, in_p):
+                        st.error("Nama pengguna atau kata sandi tidak sesuai.")
 
 
 def render_adobe_footer(df_all: pd.DataFrame) -> None:
@@ -3425,29 +3511,29 @@ def render_adobe_footer(df_all: pd.DataFrame) -> None:
         <div class="adobe-footer">
             <div class="footer-grid">
                 <div>
-                    <div class="footer-col-title">📘 Kamus 4 Materi Dasar (TPS)</div>
+                    <div class="footer-col-title">Kamus Sub-tes Potensi Skolastik (TPS)</div>
                     {kamus_left}
                 </div>
                 <div>
-                    <div class="footer-col-title">📗 Kamus 4 Materi Literasi &amp; Matematika</div>
+                    <div class="footer-col-title">Kamus Sub-tes Literasi &amp; Matematika</div>
                     {kamus_right}
                 </div>
                 <div>
-                    <div class="footer-col-title">🎨 Cara Mudah Membaca Nilai</div>
-                    <div class='footer-item'>• <strong>≥ 700 (Hijau)</strong>: Sangat bagus, peluang lolos jurusan favorit sangat kuat.</div>
-                    <div class='footer-item'>• <strong>550 – 699 (Biru)</strong>: Cukup baik, tinggal tingkatkan 1–2 materi terlemah.</div>
-                    <div class='footer-item'>• <strong>&lt; 550 (Kuning/Merah)</strong>: Masih butuh latihan rutin &amp; penguatan konsep dasar.</div>
+                    <div class="footer-col-title">Panduan Interpretasi Zona Skor</div>
+                    <div class='footer-item'>- <strong>700 ke atas (Hijau)</strong>: Capaian unggul, daya saing sangat kuat.</div>
+                    <div class='footer-item'>- <strong>550 - 699 (Biru)</strong>: Capaian baik, memerlukan optimalisasi pada sub-tes tertentu.</div>
+                    <div class='footer-item'>- <strong>Di bawah 550 (Kuning/Merah)</strong>: Memerlukan penguatan konsep fundamental secara intensif.</div>
                 </div>
                 <div>
-                    <div class="footer-col-title">ℹ️ Informasi Data Portal</div>
-                    <div class='footer-item'>• Total peserta tercatat: <strong>{jml_siswa} siswa</strong></div>
-                    <div class='footer-item'>• Jumlah seri Try Out: <strong>{jml_to} paket TO</strong></div>
-                    <div class='footer-item'>• Format penilaian: <strong>8 Sub-tes UTBK SNBT</strong> (LBI 1 &amp; LBI 2 terpisah)</div>
+                    <div class="footer-col-title">Metadata Sistem Evaluasi</div>
+                    <div class='footer-item'>- Jumlah peserta tercatat: <strong>{jml_siswa} peserta</strong></div>
+                    <div class='footer-item'>- Jumlah seri Try Out: <strong>{jml_to} seri evaluasi</strong></div>
+                    <div class='footer-item'>- Struktur asesmen: <strong>8 Sub-tes UTBK SNBT</strong> (LBI 1 dan LBI 2 dievaluasi terpisah)</div>
                 </div>
             </div>
             <div class="footer-bottom">
-                <span>Portal Evaluasi Hasil Try Out &amp; Kesiapan UTBK</span>
-                <span>Tata letak bersih bergaya editorial — mudah digunakan tanpa panduan teknis.</span>
+                <span>Portal Evaluasi Akademik Try Out &amp; UTBK SNBT</span>
+                <span>Sistem Pelaporan Terpadu untuk Peserta, Tenaga Pendidik, dan Orang Tua</span>
             </div>
         </div>
         """,
@@ -3460,18 +3546,22 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
         st.markdown(
             """
             <div class="adobe-hero">
-                <div class="adobe-hero-eyebrow">Portal Hasil Try Out UTBK</div>
-                <div class="adobe-hero-title">Lihat Perkembangan Nilai UTBK dengan Mudah.</div>
-                <div class="adobe-hero-sub">
-                    Belum ada data nilai yang dimasukkan ke sistem. Jika Anda adalah pengelola atau guru,
-                    tekan tombol <b>🔐 Masuk Admin</b> di pojok kanan atas untuk mengunggah file Excel/CSV.
+                <div class="hero-mountain-back"></div>
+                <div class="hero-mountain-front"></div>
+                <div class="hero-content">
+                    <div class="adobe-hero-eyebrow">Portal Evaluasi Akademik • 8 Sub-tes SNBT</div>
+                    <div class="adobe-hero-title">Evaluasi Capaian UTBK Secara Terukur.</div>
+                    <div class="adobe-hero-sub">
+                        Basis data saat ini belum memuat rekaman hasil Try Out. Pengelola dapat menekan tombol
+                        <b>Masuk Administrator</b> pada bilah kanan atas untuk mengimpor berkas Excel atau CSV.
+                    </div>
                 </div>
             </div>
             <div class="empty-state-box">
-                <div class="empty-state-title">Menunggu Data Nilai Pertama</div>
+                <div class="empty-state-title">Basis Data Masih Kosong</div>
                 <div class="empty-state-desc">
-                    Setelah Admin mengunggah data atau menghubungkan Google Sheets, semua grafik,
-                    peringkat, dan rekomendasi belajar akan langsung tampil otomatis di halaman ini.
+                    Setelah administrator mengunggah data evaluasi atau mengaktifkan sinkronisasi Google Sheets,
+                    seluruh visualisasi statistik, tren perkembangan, dan laporan PDF akan tersedia secara otomatis.
                 </div>
             </div>
             """,
@@ -3479,104 +3569,77 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
         )
         return
 
-    # 3 Filter Utama di Atas (Sederhana & Langsung Paham)
-    f1, f2, f3, f4 = st.columns([1.15, 1.55, 0.95, 0.9])
-    with f1:
-        opsi_kat = ["Semua Kelompok"] + sorted(df_all["kategori"].dropna().unique().tolist())
-        sel_kategori_ui = st.selectbox("1️⃣ Kelompok / Kelas", opsi_kat)
-        sel_kategori = "Semua Kategori" if sel_kategori_ui == "Semua Kelompok" else sel_kategori_ui
-    df_step1 = df_all if sel_kategori == "Semua Kategori" else df_all[df_all["kategori"] == sel_kategori]
+    # Hitung statistik awal untuk Hero (atau gunakan data terfilter setelah filter)
+    # 1. HERO BANNER ALA ADOBE DI PALING ATAS (LANGSUNG DI BAWAH TOPBAR)
+    f_kat_saved = st.session_state.get("filter_kat_val", "Semua Kelompok")
+    f_sis_saved = st.session_state.get("filter_sis_val", "Semua Peserta")
+    f_tgt_saved = float(st.session_state.get("filter_tgt_val", 750.0))
 
-    with f2:
-        opsi_siswa = ["Semua Siswa"] + sorted(df_step1["nama"].dropna().unique().tolist())
-        sel_siswa = st.selectbox("2️⃣ Nama Siswa", opsi_siswa)
-    df_step2 = df_step1 if sel_siswa == "Semua Siswa" else df_step1[df_step1["nama"] == sel_siswa]
+    df_hero_s1 = (
+        df_all
+        if f_kat_saved == "Semua Kelompok" or f_kat_saved not in df_all["kategori"].values
+        else df_all[df_all["kategori"] == f_kat_saved]
+    )
+    df_hero_s2 = (
+        df_hero_s1
+        if f_sis_saved == "Semua Peserta" or f_sis_saved not in df_hero_s1["nama"].values
+        else df_hero_s1[df_hero_s1["nama"] == f_sis_saved]
+    )
 
-    with f3:
-        target_skor = float(
-            st.number_input("3️⃣ Target Nilai", min_value=300.0, max_value=1000.0, value=750.0, step=10.0)
-        )
-    with f4:
-        st.markdown("<div style='height:27px;'></div>", unsafe_allow_html=True)
-        show_adv = st.checkbox("Opsi Lanjutan", value=False)
+    hero_mean = float(df_hero_s2["total_utbk"].mean())
+    hero_gap = hero_mean - f_tgt_saved
+    hero_pred, _ = predikat_akademik_skor(hero_mean)
+    hero_sub_means = {col: float(df_hero_s2[col].mean()) for col in SUB_UTBK_COLS}
+    hero_best_col = max(hero_sub_means, key=hero_sub_means.get)
 
-    sel_nis = "Semua NIS"
-    mode_skala = "Otomatis (Fokus pada rentang nilai)"
-    if show_adv:
-        adv1, adv2 = st.columns(2)
-        with adv1:
-            opsi_nis = ["Semua NIS"] + sorted(df_step2["nis"].dropna().unique().tolist())
-            sel_nis = st.selectbox("Cari Nomor Induk (NIS)", opsi_nis)
-        with adv2:
-            mode_skala = st.selectbox(
-                "Tampilan Tinggi Grafik",
-                ["Otomatis (Fokus pada rentang nilai)", "Penuh (Skala 0 sampai 1000)"],
-            )
-
-    filtered_df = df_step2 if sel_nis == "Semua NIS" else df_step2[df_step2["nis"] == sel_nis]
-    if filtered_df.empty:
-        st.warning("Tidak ditemukan data yang sesuai dengan pilihan Anda.")
-        return
-
-    # Hitung Metrik Utama
-    mean_skor = float(filtered_df["total_utbk"].mean())
-    median_skor = float(filtered_df["total_utbk"].median())
-    idx_max = filtered_df["total_utbk"].idxmax()
-    idx_min = filtered_df["total_utbk"].idxmin()
-    rec_max = filtered_df.loc[idx_max]
-    rec_min = filtered_df.loc[idx_min]
-    gap_target = mean_skor - target_skor
-    kat_dom = filtered_df["total_utbk"].apply(kategorikan_skor).mode().iloc[0]
-
-    sub_means = {col: float(filtered_df[col].mean()) for col in SUB_UTBK_COLS}
-    col_terkuat = max(sub_means, key=sub_means.get)
-    col_terlemah = min(sub_means, key=sub_means.get)
-    predikat_txt, _ = predikat_nilai_awam(mean_skor)
-
-    # 1. HERO BANNER BERGAYA ADOBE
     judul_hero = (
-        f"Hasil Belajar {html.escape(sel_siswa)}."
-        if sel_siswa != "Semua Siswa"
-        else "Pantau Progres UTBK dengan Mudah."
+        f"Laporan Kinerja Akademik: {html.escape(f_sis_saved)}."
+        if f_sis_saved != "Semua Peserta" and f_sis_saved in df_hero_s1["nama"].values
+        else "Evaluasi Kinerja & Kesiapan UTBK."
     )
     sub_hero = (
-        f"Rata-rata nilai saat ini <b>{mean_skor:.1f}</b> ({predikat_txt}). "
+        f"Rerata skor komposit tercatat sebesar <b>{hero_mean:.1f}</b> ({hero_pred}). "
         + (
-            f"Hebat! Nilai sudah melampaui target impian {target_skor:g} sebesar +{gap_target:.1f} poin."
-            if gap_target >= 0
-            else f"Butuh tambahan <b>{abs(gap_target):.1f} poin</b> lagi untuk mencapai target {target_skor:g}."
+            f"Capaian telah melampaui target akademik {f_tgt_saved:g} sebesar +{hero_gap:.1f} poin."
+            if hero_gap >= 0
+            else f"Diperlukan peningkatan sebesar <b>{abs(hero_gap):.1f} poin</b> untuk mencapai target {f_tgt_saved:g}."
         )
     )
+
     st.markdown(
         f"""
         <div class="adobe-hero">
-            <div class="adobe-hero-eyebrow">Laporan Visual Otomatis • 8 Materi UTBK</div>
-            <div class="adobe-hero-title">{judul_hero}</div>
-            <div class="adobe-hero-sub">{sub_hero}</div>
-            <div class="adobe-hero-pills">
-                <span class="hero-info-chip">🎯 Target: {target_skor:g}</span>
-                <span class="hero-info-chip">👥 {filtered_df['nama'].nunique()} Siswa</span>
-                <span class="hero-info-chip">📝 {filtered_df['nama_to'].nunique()} Paket TO</span>
-                <span class="hero-info-chip">🏆 Terkuat: {html.escape(UTBK_SHORT_LABELS[col_terkuat])} ({sub_means[col_terkuat]:.0f})</span>
+            <div class="hero-mountain-back"></div>
+            <div class="hero-mountain-front"></div>
+            <div class="hero-content">
+                <div class="adobe-hero-eyebrow">Sistem Evaluasi Akademik • 8 Sub-tes UTBK SNBT</div>
+                <div class="adobe-hero-title">{judul_hero}</div>
+                <div class="adobe-hero-sub">{sub_hero}</div>
+                <div class="adobe-hero-pills">
+                    <span class="hero-info-chip">Target Akademik: {f_tgt_saved:g}</span>
+                    <span class="hero-info-chip">Peserta: {df_hero_s2['nama'].nunique()} Orang</span>
+                    <span class="hero-info-chip">Cakupan: {df_hero_s2['nama_to'].nunique()} Seri Try Out</span>
+                    <span class="hero-info-chip">Kompetensi Tertinggi: {html.escape(UTBK_SHORT_LABELS[hero_best_col])} ({hero_sub_means[hero_best_col]:.0f})</span>
+                </div>
             </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    # 2. NAVIGASI TOMBOL UTAMA ALA "GET STARTED FAST WITH FREE TOOLS" ADOBE (JELAS BISA DIPENCET!)
+    # 2. BARIS NAVIGASI UTAMA ALA "GET STARTED FAST WITH FREE TOOLS" (5 TOMBOL TIMBUL)
     st.markdown(
-        "<div class='nav-strip-heading'>Pilih menu yang ingin Anda lihat "
-        "<span class='nav-strip-sub'>(klik salah satu tombol di bawah ini):</span></div>",
+        "<div class='nav-strip-heading'>Navigasi Modul Evaluasi "
+        "<span class='nav-strip-sub'>(pilih salah satu tombol di bawah ini untuk berpindah tampilan):</span></div>",
         unsafe_allow_html=True,
     )
 
     nav_items = [
-        ("ringkasan", "🏠 Ringkasan Nilai"),
-        ("tren", "📈 Grafik Naik-Turun"),
-        ("kuat_lemah", "🎯 Kuat & Lemah"),
-        ("ai", "🤖 Tanya Asisten AI"),
-        ("unduh", "📄 Tabel & Unduh PDF"),
+        ("ringkasan", "Ringkasan Capaian"),
+        ("tren", "Tren Perkembangan"),
+        ("kuat_lemah", "Pemetaan Sub-tes"),
+        ("ai", "Konsultan AI"),
+        ("unduh", "Rekapitulasi & PDF"),
     ]
     nav_cols = st.columns(len(nav_items))
     active_nav = st.session_state.get("active_nav", "ringkasan")
@@ -3592,31 +3655,88 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
             st.session_state.active_nav = nav_key
             st.rerun()
 
-    st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
+    # 3. TOOLBAR FILTER MINIMALIS DI BAWAH NAVIGASI
+    with st.container(border=True):
+        f1, f2, f3, f4 = st.columns([1.2, 1.55, 0.95, 0.85])
+        with f1:
+            opsi_kat = ["Semua Kelompok"] + sorted(df_all["kategori"].dropna().unique().tolist())
+            sel_kategori_ui = st.selectbox("Kelompok Peserta", opsi_kat, key="filter_kat_val")
+            sel_kategori = "Semua Kategori" if sel_kategori_ui == "Semua Kelompok" else sel_kategori_ui
+        df_step1 = df_all if sel_kategori == "Semua Kategori" else df_all[df_all["kategori"] == sel_kategori]
+
+        with f2:
+            opsi_siswa_raw = ["Semua Peserta"] + sorted(df_step1["nama"].dropna().unique().tolist())
+            if st.session_state.get("filter_sis_val") not in opsi_siswa_raw:
+                st.session_state["filter_sis_val"] = "Semua Peserta"
+            sel_siswa_ui = st.selectbox("Nama Peserta", opsi_siswa_raw, key="filter_sis_val")
+            sel_siswa = "Semua Siswa" if sel_siswa_ui == "Semua Peserta" else sel_siswa_ui
+        df_step2 = df_step1 if sel_siswa == "Semua Siswa" else df_step1[df_step1["nama"] == sel_siswa]
+
+        with f3:
+            target_skor = float(
+                st.number_input("Target Skor UTBK", min_value=300.0, max_value=1000.0, value=750.0, step=10.0, key="filter_tgt_val")
+            )
+        with f4:
+            st.markdown("<div style='height:27px;'></div>", unsafe_allow_html=True)
+            show_adv = st.checkbox("Opsi Lanjutan", value=False)
+
+        sel_nis = "Semua NIS"
+        mode_skala = "Otomatis (Fokus Rentang Nilai)"
+        if show_adv:
+            adv1, adv2 = st.columns(2)
+            with adv1:
+                opsi_nis = ["Semua NIS"] + sorted(df_step2["nis"].dropna().unique().tolist())
+                sel_nis = st.selectbox("Nomor Induk Siswa (NIS)", opsi_nis)
+            with adv2:
+                mode_skala = st.selectbox(
+                    "Skala Sumbu Vertikal Grafik",
+                    ["Otomatis (Fokus Rentang Nilai)", "Penuh (Skala 0 hingga 1000)"],
+                )
+
+    filtered_df = df_step2 if sel_nis == "Semua NIS" else df_step2[df_step2["nis"] == sel_nis]
+    if filtered_df.empty:
+        st.warning("Tidak terdapat rekaman data yang sesuai dengan kriteria filter tersebut.")
+        return
+
+    # Hitung Metrik Utama Data Terfilter
+    mean_skor = float(filtered_df["total_utbk"].mean())
+    median_skor = float(filtered_df["total_utbk"].median())
+    idx_max = filtered_df["total_utbk"].idxmax()
+    idx_min = filtered_df["total_utbk"].idxmin()
+    rec_max = filtered_df.loc[idx_max]
+    rec_min = filtered_df.loc[idx_min]
+    gap_target = mean_skor - target_skor
+    kat_dom = filtered_df["total_utbk"].apply(kategorikan_skor).mode().iloc[0]
+
+    sub_means = {col: float(filtered_df[col].mean()) for col in SUB_UTBK_COLS}
+    col_terkuat = max(sub_means, key=sub_means.get)
+    col_terlemah = min(sub_means, key=sub_means.get)
+    predikat_txt, _ = predikat_akademik_skor(mean_skor)
+
     active_nav = st.session_state.get("active_nav", "ringkasan")
 
     # ==========================================================================
-    # TAMPILAN 1: RINGKASAN NILAI (3 KARTU GRADIEN ADOBE + SEBARAN 8 MATERI)
+    # TAMPILAN 1: RINGKASAN CAPAIAN (3 KARTU GRADIEN ADOBE + SEBARAN 8 SUB-TES)
     # ==========================================================================
     if active_nav == "ringkasan":
         ac1, ac2, ac3 = st.columns(3)
         with ac1:
             status_kartu1 = (
-                f"✅ Sudah lewat target (+{gap_target:.1f} poin)"
+                f"Melampaui target akademik sebesar +{gap_target:.1f} poin."
                 if gap_target >= 0
-                else f"🎯 Kurang {abs(gap_target):.1f} poin menuju target {target_skor:g}"
+                else f"Memerlukan tambahan {abs(gap_target):.1f} poin untuk mencapai target {target_skor:g}."
             )
             st.markdown(
                 f"""
                 <div class="adobe-card-yellow">
-                    <div class="acard-kicker">1. Posisi Nilai Saat Ini</div>
+                    <div class="acard-kicker">1. Indeks Capaian Komposit</div>
                     <div class="acard-big">{mean_skor:.2f}</div>
                     <div class="acard-desc">{status_kartu1}</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
-            if st.button("📈 Lihat Grafik Naik-Turun →", use_container_width=True, key="card_btn_tren"):
+            if st.button("Analisis Tren Perkembangan ->", use_container_width=True, key="card_btn_tren"):
                 st.session_state.active_nav = "tren"
                 st.rerun()
 
@@ -3624,14 +3744,14 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
             st.markdown(
                 f"""
                 <div class="adobe-card-coral">
-                    <div class="acard-kicker">2. Materi Paling Dikuasai</div>
+                    <div class="acard-kicker">2. Kompetensi Tertinggi</div>
                     <div class="acard-big">{html.escape(UTBK_SHORT_LABELS[col_terkuat])} ({sub_means[col_terkuat]:.1f})</div>
                     <div class="acard-desc">{html.escape(UTBK_LABELS[col_terkuat])} — {html.escape(UTBK_PLAIN_DESCRIPTIONS[col_terkuat])}.</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
-            if st.button("🎯 Bandingkan 8 Materi →", use_container_width=True, key="card_btn_kuat"):
+            if st.button("Bandingkan 8 Sub-tes ->", use_container_width=True, key="card_btn_kuat"):
                 st.session_state.active_nav = "kuat_lemah"
                 st.rerun()
 
@@ -3639,45 +3759,45 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
             st.markdown(
                 f"""
                 <div class="adobe-card-purple">
-                    <div class="acard-kicker">3. Fokus Latihan Utama</div>
+                    <div class="acard-kicker">3. Prioritas Peningkatan</div>
                     <div class="acard-big">{html.escape(UTBK_SHORT_LABELS[col_terlemah])} ({sub_means[col_terlemah]:.1f})</div>
-                    <div class="acard-desc">{html.escape(UTBK_LABELS[col_terlemah])} — perbanyak latihan di materi ini untuk mendongkrak nilai.</div>
+                    <div class="acard-desc">{html.escape(UTBK_LABELS[col_terlemah])} — fokus pendalaman materi untuk optimalisasi skor komposit.</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
-            if st.button("🤖 Minta Saran Belajar AI →", use_container_width=True, key="card_btn_ai"):
+            if st.button("Konsultasi Strategi AI ->", use_container_width=True, key="card_btn_ai"):
                 st.session_state.active_nav = "ai"
                 st.rerun()
 
         st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
 
-        # 4 Angka Ringkas + Progress Bar Target
+        # Strip 4 Statistik Deskriptif
         s1, s2, s3, s4 = st.columns(4)
         with s1:
             st.markdown(
-                f"<div class='stat-strip'><div class='stat-strip-label'>Nilai Tertinggi</div>"
+                f"<div class='stat-strip'><div class='stat-strip-label'>Skor Tertinggi</div>"
                 f"<div class='stat-strip-val'>{float(rec_max['total_utbk']):.2f}</div>"
                 f"<div class='stat-strip-sub'>{html.escape(str(rec_max['nama']))} ({html.escape(str(rec_max['nama_to']))})</div></div>",
                 unsafe_allow_html=True,
             )
         with s2:
             st.markdown(
-                f"<div class='stat-strip'><div class='stat-strip-label'>Nilai Tengah</div>"
+                f"<div class='stat-strip'><div class='stat-strip-label'>Nilai Tengah (Median)</div>"
                 f"<div class='stat-strip-val'>{median_skor:.2f}</div>"
-                f"<div class='stat-strip-sub'>Dari {len(filtered_df)} hasil ujian</div></div>",
+                f"<div class='stat-strip-sub'>Berdasarkan {len(filtered_df)} rekaman ujian</div></div>",
                 unsafe_allow_html=True,
             )
         with s3:
             st.markdown(
-                f"<div class='stat-strip'><div class='stat-strip-label'>Nilai Terendah</div>"
+                f"<div class='stat-strip'><div class='stat-strip-label'>Skor Terendah</div>"
                 f"<div class='stat-strip-val'>{float(rec_min['total_utbk']):.2f}</div>"
                 f"<div class='stat-strip-sub'>{html.escape(str(rec_min['nama']))} ({html.escape(str(rec_min['nama_to']))})</div></div>",
                 unsafe_allow_html=True,
             )
         with s4:
             st.markdown(
-                f"<div class='stat-strip'><div class='stat-strip-label'>Kelompok Terbanyak</div>"
+                f"<div class='stat-strip'><div class='stat-strip-label'>Interval Dominan</div>"
                 f"<div class='stat-strip-val'>{html.escape(str(kat_dom))}</div>"
                 f"<div class='stat-strip-sub'>{html.escape(predikat_txt)}</div></div>",
                 unsafe_allow_html=True,
@@ -3689,7 +3809,7 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
             f"""
             <div class="target-progress-wrap">
                 <div style="display:flex;justify-content:space-between;font-size:0.84rem;font-weight:700;color:#111827;">
-                    <span>🎯 Ketercapaian Target Impian ({target_skor:g}): {pct_target:.1f}%</span>
+                    <span>Persentase Ketercapaian Target ({target_skor:g}): {pct_target:.1f}%</span>
                     <span style="color:{fill_color};">{mean_skor:.2f} / {target_skor:g}</span>
                 </div>
                 <div class="target-progress-track">
@@ -3705,14 +3825,14 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
         urutan_to_aktif = urutkan_seri_to(filtered_df)
         c_fokus1, _ = st.columns([1.5, 2.5])
         with c_fokus1:
-            opsi_to_fokus = ["Semua TO Terpilih"] + urutan_to_aktif
+            opsi_to_fokus = ["Semua Seri TO"] + urutan_to_aktif
             sel_to_fokus = st.selectbox(
-                "Pilih Paket Try Out yang Ingin Dilihat", opsi_to_fokus, key="sel_to_fokus_dash"
+                "Cakupan Seri Try Out", opsi_to_fokus, key="sel_to_fokus_dash"
             )
 
         df_capai = (
             filtered_df
-            if sel_to_fokus == "Semua TO Terpilih"
+            if sel_to_fokus == "Semua Seri TO"
             else filtered_df[filtered_df["nama_to"] == sel_to_fokus]
         )
         if df_capai.empty:
@@ -3721,10 +3841,10 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
         dom_capai = df_capai["total_utbk"].apply(kategorikan_skor).value_counts().idxmax()
         st.markdown(
             f"<div class='plain-verdict-box'>"
-            f"💡 <strong>Cara baca diagram lingkaran di bawah:</strong> Setiap warna menunjukkan kelompok nilai. "
-            f"Pada pilihan <strong>{html.escape(sel_to_fokus)}</strong>, rata-rata nilai adalah <strong>{df_capai['total_utbk'].mean():.2f}</strong> "
-            f"dan paling banyak berada di kelompok <strong>{html.escape(str(dom_capai))}</strong>. "
-            f"Arahkan kursor (mouse) ke bagian warna untuk melihat daftar nama siswanya."
+            f"<strong>Catatan Interpretasi:</strong> Pada cakupan <strong>{html.escape(sel_to_fokus)}</strong>, "
+            f"rerata komposit tercatat sebesar <strong>{df_capai['total_utbk'].mean():.2f}</strong> dengan distribusi terbanyak "
+            f"pada rentang <strong>{html.escape(str(dom_capai))}</strong>. Arahkan kursor pada segmen diagram lingkaran "
+            f"untuk meninjau rincian daftar peserta per kategori skor."
             f"</div>",
             unsafe_allow_html=True,
         )
@@ -3742,8 +3862,8 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
                     color="Kategori Skor",
                     color_discrete_map=WARNA_KATEGORI,
                     category_orders={"Kategori Skor": URUTAN_KATEGORI},
-                    custom_data=["Daftar Siswa"],
-                    title=f"Sebaran Nilai Keseluruhan ({sel_to_fokus})",
+                    custom_data=["Daftar Peserta"],
+                    title=f"Distribusi Skor Komposit ({sel_to_fokus})",
                 )
                 fig_donut.update_traces(
                     sort=False,
@@ -3753,7 +3873,7 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
                     hovertemplate="<b>Rentang %{label}</b><br>Jumlah: %{value} (%{percent})<br><b>Daftar:</b>%{customdata[0]}<extra></extra>",
                 )
                 fig_donut.add_annotation(
-                    text=f"<b>Rata-rata</b><br><span style='font-size:18px;color:#1473E6;'>{df_capai['total_utbk'].mean():.2f}</span>",
+                    text=f"<b>Rerata</b><br><span style='font-size:18px;color:#1473E6;'>{df_capai['total_utbk'].mean():.2f}</span>",
                     x=0.5,
                     y=0.5,
                     showarrow=False,
@@ -3764,22 +3884,22 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
                 )
 
             with col_top_main:
-                st.markdown("#### 🏆 5 Nilai Tertinggi")
-                st.caption(f"Daftar peraih skor terbaik pada **{sel_to_fokus}**.")
+                st.markdown("#### Lima Capaian Skor Tertinggi")
+                st.caption(f"Peringkat skor komposit tertinggi pada cakupan **{sel_to_fokus}**.")
                 render_tabel_tanpa_garis(
                     buat_tabel_sorotan(df_capai, "total_utbk"),
-                    accent_cols=["Nilai"],
+                    accent_cols=["Skor"],
                     muted_cols=["No."],
                 )
 
         with st.container(border=True):
-            st.markdown("#### 📊 Rekap Jumlah Siswa per Rentang Nilai (8 Materi)")
+            st.markdown("#### Matriks Sebaran Skor (Komposit dan 8 Sub-tes)")
             matriks_rows = []
-            for col_db, lbl_sub in [("total_utbk", "RATA-RATA KESELURUHAN")] + list(UTBK_LABELS.items()):
+            for col_db, lbl_sub in [("total_utbk", "RATA-RATA KOMPOSIT")] + list(UTBK_LABELS.items()):
                 vc_sub = df_capai[col_db].apply(kategorikan_skor).value_counts()
                 row_m = {
-                    "Materi Ujian": lbl_sub,
-                    "Rata-rata": round(float(df_capai[col_db].mean()), 2),
+                    "Komponen Sub-tes": lbl_sub,
+                    "Rerata": round(float(df_capai[col_db].mean()), 2),
                 }
                 for kat in URUTAN_KATEGORI:
                     jml_k = int(vc_sub.get(kat, 0))
@@ -3789,12 +3909,12 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
 
             render_tabel_tanpa_garis(
                 pd.DataFrame(matriks_rows),
-                right_cols=["Rata-rata"] + URUTAN_KATEGORI,
-                accent_cols=["Rata-rata"],
+                right_cols=["Rerata"] + URUTAN_KATEGORI,
+                accent_cols=["Rerata"],
             )
 
-        st.markdown("### 🧩 Detail Nilai Per Materi Ujian (8 Sub-tes)")
-        st.caption("Setiap kotak di bawah ini menjelaskan masing-masing materi ujian beserta 5 peraih nilai tertingginya.")
+        st.markdown("### Rincian Evaluasi Per Sub-tes (8 Komponen UTBK)")
+        st.caption("Distribusi kategori skor beserta lima peserta dengan capaian tertinggi pada masing-masing sub-tes.")
         sub_items = list(UTBK_LABELS.items())
         total_sub = len(sub_items)
         for idx_pair in range(0, total_sub, 2):
@@ -3808,12 +3928,12 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
                         mean_s = float(df_capai[col_db].mean())
                         max_s = float(df_capai[col_db].max())
                         st.markdown(
-                            f"<span class='subtest-badge'>Materi {idx_pair + offset + 1} dari {total_sub}</span>",
+                            f"<span class='subtest-badge'>Sub-tes {idx_pair + offset + 1} dari {total_sub}</span>",
                             unsafe_allow_html=True,
                         )
                         st.markdown(f"**{label_sub}**")
                         st.caption(
-                            f"📖 _{UTBK_PLAIN_DESCRIPTIONS[col_db]}_ • Rata-rata: **{mean_s:.2f}** • Tertinggi: **{max_s:g}**"
+                            f"{UTBK_PLAIN_DESCRIPTIONS[col_db]} | Rerata: **{mean_s:.2f}** | Tertinggi: **{max_s:g}**"
                         )
 
                         df_pie_s = susun_data_pie_dengan_siswa(df_capai, col_db)
@@ -3826,7 +3946,7 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
                             color="Kategori Skor",
                             color_discrete_map=WARNA_KATEGORI,
                             category_orders={"Kategori Skor": URUTAN_KATEGORI},
-                            custom_data=["Daftar Siswa"],
+                            custom_data=["Daftar Peserta"],
                         )
                         fig_sub.update_traces(
                             sort=False,
@@ -3842,12 +3962,12 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
                         )
                         render_tabel_tanpa_garis(
                             buat_tabel_sorotan(df_capai, col_db),
-                            accent_cols=["Nilai"],
+                            accent_cols=["Skor"],
                             muted_cols=["No."],
                         )
 
     # ==========================================================================
-    # TAMPILAN 2: GRAFIK NAIK-TURUN NILAI ANTAR TRY OUT
+    # TAMPILAN 2: TREN PERKEMBANGAN ANTAR TRY OUT
     # ==========================================================================
     elif active_nav == "tren":
         render_zone_legend_bar()
@@ -3859,61 +3979,61 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
             if delta_tot > 0:
                 st.markdown(
                     f"<div class='plain-verdict-box plain-verdict-good'>"
-                    f"📈 <strong>Kabar Baik!</strong> Rata-rata nilai naik <strong>+{delta_tot:.2f} poin</strong> "
-                    f"dari <strong>{html.escape(urutan_to[0])}</strong> ({m_awal:.1f}) ke <strong>{html.escape(urutan_to[-1])}</strong> ({m_akhir:.1f}). "
-                    f"Terus pertahankan pola belajarnya!</div>",
+                    f"<strong>Progres Positif:</strong> Rerata skor komposit meningkat sebesar <strong>+{delta_tot:.2f} poin</strong> "
+                    f"dari <strong>{html.escape(urutan_to[0])}</strong> ({m_awal:.1f}) menuju <strong>{html.escape(urutan_to[-1])}</strong> ({m_akhir:.1f})."
+                    f"</div>",
                     unsafe_allow_html=True,
                 )
             elif delta_tot < 0:
                 st.markdown(
                     f"<div class='plain-verdict-box plain-verdict-warn'>"
-                    f"📉 <strong>Perlu Perhatian:</strong> Rata-rata nilai turun <strong>{delta_tot:.2f} poin</strong> "
+                    f"<strong>Evaluasi Penurunan:</strong> Rerata skor komposit mengalami penurunan sebesar <strong>{delta_tot:.2f} poin</strong> "
                     f"dari <strong>{html.escape(urutan_to[0])}</strong> ({m_awal:.1f}) ke <strong>{html.escape(urutan_to[-1])}</strong> ({m_akhir:.1f}). "
-                    f"Lihat grafik garis di bawah untuk mengetahui materi mana yang menurun.</div>",
+                    f"Tinjau grafik perkembangan per sub-tes di bawah untuk mengidentifikasi komponen yang menurun.</div>",
                     unsafe_allow_html=True,
                 )
             else:
                 st.markdown(
                     f"<div class='plain-verdict-box'>"
-                    f"➖ Nilai cenderung stabil di angka <strong>{m_akhir:.1f}</strong> antara {html.escape(urutan_to[0])} hingga {html.escape(urutan_to[-1])}.</div>",
+                    f"Rerata skor cenderung stabil pada angka <strong>{m_akhir:.1f}</strong> antara {html.escape(urutan_to[0])} hingga {html.escape(urutan_to[-1])}.</div>",
                     unsafe_allow_html=True,
                 )
         else:
             st.markdown(
-                "<div class='plain-verdict-box'>ℹ️ Baru tersedia 1 seri Try Out pada pilihan ini. Jika nanti ada Try Out ke-2 dan seterusnya, grafik naik-turun akan terlihat otomatis di sini.</div>",
+                "<div class='plain-verdict-box'>Saat ini baru tersedia satu seri Try Out pada pilihan filter aktif. Tren longitudinal akan tampil apabila terdapat minimal dua seri Try Out.</div>",
                 unsafe_allow_html=True,
             )
 
         is_individu = sel_siswa != "Semua Siswa" or filtered_df["nama"].nunique() == 1
         with st.container(border=True):
-            st.markdown("#### Grafik Naik-Turun Rata-rata Nilai")
-            st.caption("Garis putus-putus hijau adalah target impian Anda. Jika garis hitam berada di atas garis hijau, berarti target sudah tercapai.")
+            st.markdown("#### Grafik Tren Rerata Skor Komposit")
+            st.caption("Garis putus-putus hijau merepresentasikan target skor akademik yang ditetapkan.")
             fig_tren = buat_grafik_tren_to(
                 filtered_df, target_skor=target_skor, mode_skala=mode_skala, is_individu=is_individu
             )
             st.plotly_chart(fig_tren, use_container_width=True)
 
         with st.container(border=True):
-            st.markdown("#### Naik-Turun Nilai di Setiap Materi (8 Sub-tes)")
-            st.caption("Klik nama singkatan materi di kotak legenda samping kanan untuk menyembunyikan atau menampilkan garis tertentu.")
+            st.markdown("#### Dinamika Perkembangan 8 Sub-tes (Termasuk LBI 1 dan LBI 2)")
+            st.caption("Klik label sub-tes pada legenda grafik untuk mengisolasi atau menyembunyikan garis tertentu.")
             fig_sub = buat_grafik_tren_8_subtes(filtered_df, mode_skala=mode_skala)
             st.plotly_chart(fig_sub, use_container_width=True)
 
         with st.container(border=True):
-            st.markdown("#### Tabel Perubahan Nilai per Try Out")
+            st.markdown("#### Rekapitulasi Statistik per Seri Try Out")
             rows_seri = []
             prev_mean: float | None = None
             for seri in urutan_to:
                 sub_s = filtered_df[filtered_df["nama_to"] == seri]
                 m_val = float(sub_s["total_utbk"].mean())
-                delta_str = "Awal" if prev_mean is None else f"{(m_val - prev_mean):+.2f}"
+                delta_str = "Dasar" if prev_mean is None else f"{(m_val - prev_mean):+.2f}"
                 prev_mean = m_val
                 rows_seri.append(
                     {
-                        "Paket TO": seri,
+                        "Seri TO": seri,
                         "Peserta": int(sub_s["nama"].nunique()),
-                        "Rata-rata Nilai": round(m_val, 2),
-                        "Naik/Turun": delta_str,
+                        "Rerata Komposit": round(m_val, 2),
+                        "Selisih": delta_str,
                         "PU": round(float(sub_s["utbk_pu"].mean()), 1),
                         "PK": round(float(sub_s["utbk_pk"].mean()), 1),
                         "PPU": round(float(sub_s["utbk_ppu"].mean()), 1),
@@ -3926,18 +4046,18 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
                 )
             render_tabel_tanpa_garis(
                 pd.DataFrame(rows_seri),
-                accent_cols=["Paket TO", "Rata-rata Nilai"],
-                right_cols=["Peserta", "Rata-rata Nilai", "Naik/Turun", "PU", "PK", "PPU", "PBM", "LBI 1", "LBI 2", "LBE", "PM"],
+                accent_cols=["Seri TO", "Rerata Komposit"],
+                right_cols=["Peserta", "Rerata Komposit", "Selisih", "PU", "PK", "PPU", "PBM", "LBI 1", "LBI 2", "LBE", "PM"],
             )
 
     # ==========================================================================
-    # TAMPILAN 3: KEKUATAN & KELEMAHAN SISWA
+    # TAMPILAN 3: PEMETAAN SUB-TES (KEKUATAN & KELEMAHAN)
     # ==========================================================================
     elif active_nav == "kuat_lemah":
         st.markdown(
             f"<div class='plain-verdict-box'>"
-            f"🎯 <strong>Kesimpulan Cepat:</strong> Nilai paling tinggi ada di materi <strong>{html.escape(UTBK_LABELS[col_terkuat])} ({sub_means[col_terkuat]:.1f})</strong>, "
-            f"sedangkan yang paling butuh tambahan latihan adalah <strong>{html.escape(UTBK_LABELS[col_terlemah])} ({sub_means[col_terlemah]:.1f})</strong>."
+            f"<strong>Ringkasan Pemetaan Kompetensi:</strong> Sub-tes dengan capaian tertinggi adalah <strong>{html.escape(UTBK_LABELS[col_terkuat])} ({sub_means[col_terkuat]:.1f})</strong>, "
+            f"sedangkan sub-tes prioritas peningkatan adalah <strong>{html.escape(UTBK_LABELS[col_terlemah])} ({sub_means[col_terlemah]:.1f})</strong>."
             f"</div>",
             unsafe_allow_html=True,
         )
@@ -3945,17 +4065,17 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
         c_rad, c_bar = st.columns([1.0, 1.35])
         with c_rad:
             with st.container(border=True):
-                st.markdown("#### Peta Keseimbangan 8 Materi")
-                st.caption("Semakin melebar area biru ke garis hijau, semakin merata penguasaan materinya.")
+                st.markdown("#### Diagram Radar Keseimbangan 8 Sub-tes")
+                st.caption("Semakin luas cakupan area biru mendekati garis putus-putus hijau, semakin merata penguasaan sub-tes.")
                 st.plotly_chart(buat_grafik_radar_subtes(filtered_df, target_skor), use_container_width=True)
         with c_bar:
             with st.container(border=True):
-                st.markdown("#### Rata-rata Semua TO vs TO Terakhir")
-                st.caption("Batang biru adalah nilai TO terbaru; garis hijau putus-putus adalah target impian.")
+                st.markdown("#### Komparasi Rerata Keseluruhan vs TO Terakhir")
+                st.caption("Batang biru merepresentasikan skor seri Try Out terkini; garis hijau menandai target skor.")
                 st.plotly_chart(buat_grafik_bar_subtes(filtered_df, target_skor), use_container_width=True)
 
         with st.container(border=True):
-            st.markdown("#### Jarak Nilai Tiap Materi Menuju Target")
+            st.markdown("#### Analisis Defisit dan Jarak Skor Sub-tes Terhadap Target")
             urutan_to = urutkan_seri_to(filtered_df)
             to_awal = urutan_to[0] if urutan_to else ""
             to_akhir = urutan_to[-1] if urutan_to else ""
@@ -3968,25 +4088,25 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
                 v_akhir = float(df_last[col_db].mean())
                 v_all = float(filtered_df[col_db].mean())
                 gap_v = v_akhir - target_skor
-                status_gap = "✅ Aman" if gap_v >= 0 else f"Kurang {abs(gap_v):.0f}"
+                status_gap = "Memenuhi Target" if gap_v >= 0 else f"Defisit {abs(gap_v):.0f} poin"
                 rows_gap.append(
                     {
-                        "Materi Ujian": lbl_sub,
+                        "Komponen Sub-tes": lbl_sub,
                         f"TO Awal ({to_awal})": round(v_awal, 2),
                         f"TO Akhir ({to_akhir})": round(v_akhir, 2),
-                        "Perubahan": f"{(v_akhir - v_awal):+.2f}",
-                        "Rata-rata": round(v_all, 2),
-                        "Status ke Target": status_gap,
+                        "Selisih Tren": f"{(v_akhir - v_awal):+.2f}",
+                        "Rerata Total": round(v_all, 2),
+                        "Status Target": status_gap,
                     }
                 )
             render_tabel_tanpa_garis(
                 pd.DataFrame(rows_gap),
-                accent_cols=["Materi Ujian", f"TO Akhir ({to_akhir})"],
+                accent_cols=["Komponen Sub-tes", f"TO Akhir ({to_akhir})"],
                 right_cols=[
                     f"TO Awal ({to_awal})",
                     f"TO Akhir ({to_akhir})",
-                    "Perubahan",
-                    "Rata-rata",
+                    "Selisih Tren",
+                    "Rerata Total",
                 ],
             )
 
@@ -3994,17 +4114,17 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
         with c_dist:
             with st.container(border=True):
                 mode_pie = st.selectbox(
-                    "Tampilan Grafik Lingkaran",
-                    ["Sebaran Rentang Nilai Siswa", "Porsi Kekuatan 8 Materi"],
+                    "Kategori Diagram Lingkaran",
+                    ["Distribusi Interval Skor Komposit", "Proporsi Kontribusi 8 Sub-tes"],
                 )
-                if mode_pie == "Sebaran Rentang Nilai Siswa":
+                if mode_pie == "Distribusi Interval Skor Komposit":
                     st.plotly_chart(buat_grafik_distribusi_kategori(filtered_df), use_container_width=True)
                 else:
                     st.plotly_chart(buat_grafik_pie_subtes(filtered_df), use_container_width=True)
 
         with c_rank:
             with st.container(border=True):
-                st.markdown("#### Peringkat & Perkembangan per Siswa")
+                st.markdown("#### Peringkat dan Progres Akademik per Peserta")
                 order_map = {str(s): i for i, s in enumerate(urutan_to)}
                 rank_rows = []
                 for (_, nama_v), grp_s in filtered_df.groupby(["nis", "nama"]):
@@ -4015,31 +4135,31 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
                     v_end = float(gs.iloc[-1]["total_utbk"])
                     rank_rows.append(
                         {
-                            "Nama Siswa": nama_v,
-                            "Ikut TO": int(len(gs)),
-                            "Rata-rata": round(float(gs["total_utbk"].mean()), 2),
+                            "Nama Peserta": nama_v,
+                            "Jumlah TO": int(len(gs)),
+                            "Rerata": round(float(gs["total_utbk"].mean()), 2),
                             "Tertinggi": round(float(gs["total_utbk"].max()), 2),
                             "TO Terakhir": round(v_end, 2),
-                            "Kemajuan": f"{(v_end - v_start):+.2f}",
+                            "Progres": f"{(v_end - v_start):+.2f}",
                         }
                     )
-                df_rank = pd.DataFrame(rank_rows).sort_values("Rata-rata", ascending=False).reset_index(drop=True)
+                df_rank = pd.DataFrame(rank_rows).sort_values("Rerata", ascending=False).reset_index(drop=True)
                 df_rank.insert(0, "Peringkat", range(1, len(df_rank) + 1))
                 render_tabel_tanpa_garis(
                     df_rank,
-                    accent_cols=["Nama Siswa", "Rata-rata"],
-                    right_cols=["Peringkat", "Ikut TO", "Rata-rata", "Tertinggi", "TO Terakhir", "Kemajuan"],
+                    accent_cols=["Nama Peserta", "Rerata"],
+                    right_cols=["Peringkat", "Jumlah TO", "Rerata", "Tertinggi", "TO Terakhir", "Progres"],
                 )
 
     # ==========================================================================
-    # TAMPILAN 4: TANYA ASISTEN AI
+    # TAMPILAN 4: KONSULTAN AI (TATA LETAK LEBAR PENUH ANTI-CLIPPING)
     # ==========================================================================
     elif active_nav == "ai":
         all_keys = get_all_gemini_api_keys()
-        st.markdown("### 🤖 Asisten Belajar Pintar (Otomatis Jelaskan Arti Nilai Anda)")
+        st.markdown("### Konsultan Analisis Akademik AI (5 Model Paralel)")
         st.caption(
-            "Klik salah satu tombol pertanyaan cepat di bawah atau tulis pertanyaan Anda sendiri. "
-            "AI akan menjelaskan kondisi nilai dan cara belajarnya dengan bahasa yang mudah dipahami."
+            "Pilih salah satu topik kajian cepat di bawah ini atau ajukan pertanyaan spesifik. "
+            "Sistem menjalankan 5 jalur analisis kecerdasan buatan secara paralel untuk memberikan ringkasan eksekutif, kajian mendalam, dan tiga perspektif pembanding."
         )
 
         if "pending_ai_prompt" in st.session_state:
@@ -4048,49 +4168,46 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
 
         daftar_model, err_model = get_daftar_model_gemini_tersedia()
         if err_model and not all_keys:
-            st.warning(f"⚠️ {err_model}")
+            st.warning(err_model)
 
-        st.markdown("**Pilih Pertanyaan Cepat (Tinggal Klik):**")
+        st.markdown("**Topik Kajian Cepat (Satu Klik):**")
         qp1, qp2, qp3 = st.columns(3)
-        if qp1.button("🎯 Apa yang harus dipelajari minggu ini?", use_container_width=True):
+        if qp1.button("Prioritas Materi Belajar Pekan Ini", use_container_width=True):
             st.session_state["pending_ai_prompt"] = (
-                "Berdasarkan nilai ini, apa 3 hal paling penting yang harus saya pelajari minggu ini dengan bahasa sederhana?"
+                "Berdasarkan data skor ini, rumuskan tiga prioritas pembelajaran paling berdampak untuk pekan ini beserta alasan kuantitatifnya."
             )
             st.rerun()
-        if qp2.button("📊 Jelaskan nilai saya untuk orang awam", use_container_width=True):
+        if qp2.button("Evaluasi Menyeluruh bagi Orang Tua & Peserta", use_container_width=True):
             st.session_state["pending_ai_prompt"] = (
-                "Jelaskan hasil nilai Try Out ini dengan bahasa yang sangat sederhana agar mudah dipahami orang tua dan siswa, termasuk apakah nilainya sudah aman."
+                "Sajikan evaluasi capaian Try Out ini secara objektif, runtut, dan komunikatif bagi orang tua serta peserta, mencakup posisi terhadap target."
             )
             st.rerun()
-        if qp3.button("🚀 Materi mana paling cepat dinaikkan?", use_container_width=True):
+        if qp3.button("Identifikasi Sub-tes Pengungkit Skor Tercepat", use_container_width=True):
             st.session_state["pending_ai_prompt"] = (
-                "Dari 8 sub-tes, materi mana yang paling mudah dan cepat untuk dinaikkan nilainya agar rata-rata UTBK melonjak?"
+                "Dari delapan sub-tes UTBK yang diujikan, identifikasikan komponen mana yang paling potensial ditingkatkan dalam jangka pendek untuk mendongkrak rerata komposit."
             )
             st.rerun()
 
         col_q, col_m = st.columns([2.2, 1.0])
         with col_q:
             pertanyaan_ai = st.text_input(
-                "Atau tulis pertanyaan Anda sendiri (boleh dikosongkan untuk laporan otomatis)",
-                placeholder="Contoh: Apakah nilai Matematika saya sudah cukup aman untuk masuk jurusan teknik?",
+                "Fokus Pertanyaan Kajian (Kosongkan untuk Laporan Evaluasi Standar)",
+                placeholder="Contoh: Analisis kelayakan skor terhadap target 750 beserta strategi peningkatannya",
                 key="input_pertanyaan_ai",
             )
         with col_m:
-            model_pilihan = st.selectbox("Pilih Otak AI (Opsional)", options=daftar_model, index=0)
+            model_pilihan = st.selectbox("Model Prioritas Analisis Mendalam", options=daftar_model, index=0)
 
         b1, b2, _ = st.columns([1.3, 1.2, 1.1])
-        klik_cepat = b1.button("⚡ Dapatkan Saran AI Sekarang", type="primary", use_container_width=True)
-        klik_paksa = b2.button("🔄 Buat Analisis Baru (Segarkan)", use_container_width=True)
+        klik_cepat = b1.button("Jalankan Analisis 5 Model AI", type="primary", use_container_width=True)
+        klik_paksa = b2.button("Perbarui Analisis Baru", use_container_width=True)
 
         auto_triggered = bool(st.session_state.pop("trigger_ai_now", False))
 
         status_box = st.empty()
-        col_utama, col_slide = st.columns([1.55, 1.05], gap="medium")
-        with col_utama:
-            box_fast = st.empty()
-            box_deep = st.empty()
-        with col_slide:
-            box_slides = st.empty()
+        box_fast = st.empty()
+        box_deep = st.empty()
+        box_slides = st.empty()
 
         def _render_5_model_cards(resps: list[dict], is_running: bool = False) -> None:
             resp_fast = next((r for r in resps if r.get("slot_type") == "fast"), None)
@@ -4100,55 +4217,58 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
             with box_fast.container(border=True):
                 if resp_fast:
                     st.markdown(
-                        f"#### ⚡ Ringkasan Cepat "
+                        f"#### 1. Ringkasan Eksekutif (Respons Tercepat) "
                         f"<span style='font-size:0.78rem;color:#1473E6;font-weight:600;'>"
-                        f"({html.escape(str(resp_fast.get('model', '-')))} • {resp_fast.get('elapsed_sec')}s)</span>",
+                        f"({html.escape(str(resp_fast.get('model', '-')))} | {resp_fast.get('elapsed_sec')} detik)</span>",
                         unsafe_allow_html=True,
                     )
                     st.markdown(resp_fast.get("text", ""))
                 elif is_running:
-                    st.info("⏳ Sedang menyusun **Ringkasan Cepat**...")
+                    st.info("Menyusun Ringkasan Eksekutif...")
 
             with box_deep.container(border=True):
                 if resp_deep:
                     st.markdown(
-                        f"#### 🧠 Penjelasan Lengkap & Rencana Belajar "
+                        f"#### 2. Analisis Akademik Komprehensif & Rencana Belajar "
                         f"<span style='font-size:0.78rem;color:#059669;font-weight:600;'>"
-                        f"({html.escape(str(resp_deep.get('model', '-')))} • {resp_deep.get('elapsed_sec')}s)</span>",
+                        f"({html.escape(str(resp_deep.get('model', '-')))} | {resp_deep.get('elapsed_sec')} detik)</span>",
                         unsafe_allow_html=True,
                     )
                     st.markdown(resp_deep.get("text", ""))
                 elif is_running:
-                    st.info("🧠 Sedang menyusun **Penjelasan Lengkap & Rencana Belajar**...")
+                    st.info("Menyusun Analisis Akademik Komprehensif dengan model terbaik...")
 
             with box_slides.container(border=True):
-                st.markdown(f"#### 🗂️ Sudut Pandang Tambahan ({len(resp_compares)}/3)")
+                st.markdown(f"#### 3. Perbandingan Perspektif Tambahan ({len(resp_compares)}/3 Model)")
                 if not resp_compares:
                     if is_running:
-                        st.info("⏳ Menyiapkan 3 sudut pandang tambahan...")
+                        st.info("Menyiapkan tiga perspektif pembanding tambahan...")
                     else:
-                        st.info("Belum ada sudut pandang tambahan pada sesi ini.")
+                        st.info("Tidak terdapat perspektif pembanding tambahan pada sesi ini.")
                 else:
                     slide_titles = [
-                        f"Saran {i + 1} • {r.get('model')} ({r.get('elapsed_sec')}s)"
+                        f"Perspektif {i + 1} - {r.get('model')} ({r.get('elapsed_sec')}s)"
                         for i, r in enumerate(resp_compares)
                     ]
                     slide_tabs = st.tabs(slide_titles)
                     for i, s_tab in enumerate(slide_tabs):
                         with s_tab:
                             r_cmp = resp_compares[i]
-                            st.caption(f"Fokus: **{r_cmp.get('slot_label', '-')}** • Waktu: **{r_cmp.get('elapsed_sec')} detik**")
+                            st.caption(
+                                f"Fokus Kajian: **{r_cmp.get('slot_label', '-')}** | "
+                                f"Durasi Proses: **{r_cmp.get('elapsed_sec')} detik**"
+                            )
                             st.markdown(r_cmp.get("text", ""))
 
         if klik_cepat or klik_paksa or auto_triggered:
-            status_box.info("⏳ Asisten AI sedang membaca data nilai Anda (0/5 selesai)...")
+            status_box.info("Memproses analisis paralel menggunakan 5 model AI (0/5 selesai)...")
             _render_5_model_cards([], is_running=True)
 
             def _on_worker_done(partial_resps: list[dict], total_w: int, elapsed_now: float) -> None:
                 done_cnt = len(partial_resps)
                 if done_cnt < total_w:
                     status_box.info(
-                        f"⏳ Progres: **{done_cnt}/{total_w}** bagian analisis selesai ({elapsed_now} detik)..."
+                        f"Progres pemrosesan paralel: **{done_cnt}/{total_w}** model selesai ({elapsed_now} detik)..."
                     )
                 _render_5_model_cards(partial_resps, is_running=(done_cnt < total_w))
 
@@ -4169,31 +4289,31 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
         hasil_tampil = st.session_state.get("last_ai_result")
         if hasil_tampil:
             if not hasil_tampil.get("ok"):
-                status_box.error(f"❌ {hasil_tampil.get('error', 'Terjadi kesalahan saat memanggil Gemini AI.')}")
+                status_box.error(hasil_tampil.get("error", "Terjadi kendala saat memanggil layanan Gemini AI."))
             else:
                 resps = hasil_tampil.get("responses", [])
                 dur_tot = hasil_tampil.get("total_elapsed_sec", 0.0)
                 if hasil_tampil.get("from_cache"):
                     status_box.markdown(
-                        f'<div class="ai-memory-badge">⚡ Ditampilkan Instan dari Memori ({dur_tot} detik) • '
-                        f'Disimpan: {html.escape(str(hasil_tampil.get("created_at", "-")))}</div>',
+                        f'<div class="ai-memory-badge">Dimuat Instan dari Memori ({dur_tot} detik) | '
+                        f'Diarsipkan: {html.escape(str(hasil_tampil.get("created_at", "-")))}</div>',
                         unsafe_allow_html=True,
                     )
                 else:
                     status_box.markdown(
-                        f'<div class="ai-speed-badge">✅ Selesai menyusun {len(resps)}/{hasil_tampil.get("total_workers", 5)} '
-                        f'analisis dalam {dur_tot} detik!</div>',
+                        f'<div class="ai-speed-badge">Selesai menyusun {len(resps)}/{hasil_tampil.get("total_workers", 5)} '
+                        f'analisis dalam {dur_tot} detik.</div>',
                         unsafe_allow_html=True,
                     )
                 _render_5_model_cards(resps, is_running=False)
 
-        with st.expander("🕘 Riwayat Tanya Jawab AI Sebelumnya", expanded=False):
+        with st.expander("Arsip Riwayat Analisis AI Tersimpan", expanded=False):
             riwayat_list = ambil_riwayat_memori_ai(limit=12)
             if not riwayat_list:
-                st.caption("Belum ada riwayat tanya jawab tersimpan.")
+                st.caption("Belum terdapat arsip analisis AI yang tersimpan.")
             else:
                 for idx_h, item_h in enumerate(riwayat_list):
-                    judul_q = item_h["pertanyaan"] if item_h["pertanyaan"] else "[Laporan Evaluasi Lengkap]"
+                    judul_q = item_h["pertanyaan"] if item_h["pertanyaan"] else "[Laporan Evaluasi Standar]"
                     st.markdown(
                         f"**{idx_h + 1}. {html.escape(item_h['subjek'])}** — _{html.escape(judul_q)}_ "
                         f"(`{item_h['created_at']}`)"
@@ -4204,21 +4324,18 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
                         st.divider()
 
     # ==========================================================================
-    # TAMPILAN 5: TABEL NILAI & UNDUH RAPOR PDF
+    # TAMPILAN 5: REKAPITULASI DATA & EKSPOR LAPORAN PDF
     # ==========================================================================
     elif active_nav == "unduh":
-        st.markdown("#### Rincian Angka Lengkap & Unduh Laporan")
-        st.caption("Anda dapat langsung mengunduh file Excel atau Rapor PDF resmi yang siap dicetak dan dibagikan.")
+        st.markdown("#### Rekapitulasi Data Nilai & Ekspor Dokumen Resmi")
+        st.caption("Unduh rincian skor 8 sub-tes dalam format lembar kerja Excel (.xlsx) atau Laporan Evaluasi PDF siap cetak.")
 
         urutan_to = urutkan_seri_to(filtered_df)
-        opsi_pdf_to = ["Semua TO Terpilih"] + urutan_to
-        default_idx_pdf = (
-            opsi_pdf_to.index(st.session_state.get("sel_to_fokus_dash", "Semua TO Terpilih"))
-            if st.session_state.get("sel_to_fokus_dash") in opsi_pdf_to
-            else 0
-        )
+        opsi_pdf_to = ["Semua Seri TO"] + urutan_to
+        saved_fokus = st.session_state.get("sel_to_fokus_dash", "Semua Seri TO")
+        default_idx_pdf = opsi_pdf_to.index(saved_fokus) if saved_fokus in opsi_pdf_to else 0
         sel_to_pdf = st.selectbox(
-            "Cakupan Paket TO untuk Rapor PDF", opsi_pdf_to, index=default_idx_pdf
+            "Cakupan Seri TO untuk Laporan PDF", opsi_pdf_to, index=default_idx_pdf
         )
 
         order_map = {str(s): i for i, s in enumerate(urutan_to)}
@@ -4245,9 +4362,9 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
         ].copy()
         df_tabel.columns = [
             "NIS",
-            "Nama Siswa",
+            "Nama Peserta",
             "Kelompok",
-            "Paket TO",
+            "Seri TO",
             "PU",
             "PK",
             "PPU",
@@ -4256,7 +4373,7 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
             "LBI 2",
             "LBE",
             "PM",
-            "Rata-rata",
+            "Komposit",
         ]
 
         c_dl1, c_dl2 = st.columns(2)
@@ -4266,7 +4383,7 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
                 df_tabel.to_excel(writer, index=False, sheet_name="Rekap_Nilai_UTBK_8Subtes")
             buf_xlsx.seek(0)
             st.download_button(
-                label="📥 Unduh Data Tabel Excel (.xlsx)",
+                label="Unduh Data Rekap Excel (.xlsx)",
                 data=buf_xlsx.getvalue(),
                 file_name=f"Rekap_UTBK_{sel_siswa.replace(' ', '_')}_{date.today()}.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -4289,7 +4406,7 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
                 sel_to_fokus=sel_to_pdf,
             )
             st.download_button(
-                label="📄 Unduh Rapor Evaluasi Resmi (.pdf)",
+                label="Unduh Laporan Evaluasi Resmi (.pdf)",
                 data=pdf_bytes,
                 file_name=f"Laporan_UTBK_{sel_siswa.replace(' ', '_')}_{date.today()}.pdf",
                 mime="application/pdf",
@@ -4301,9 +4418,9 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
         with st.container(border=True):
             render_tabel_tanpa_garis(
                 df_tabel,
-                accent_cols=["Nama Siswa", "Rata-rata"],
+                accent_cols=["Nama Peserta", "Komposit"],
                 muted_cols=["NIS"],
-                right_cols=["PU", "PK", "PPU", "PBM", "LBI 1", "LBI 2", "LBE", "PM", "Rata-rata"],
+                right_cols=["PU", "PK", "PPU", "PBM", "LBI 1", "LBI 2", "LBE", "PM", "Komposit"],
                 max_height_px=460,
             )
 
@@ -4313,11 +4430,15 @@ def render_dashboard_page(df_all: pd.DataFrame) -> None:
 def render_admin_page(df_all: pd.DataFrame) -> None:
     st.markdown(
         """
-        <div class="adobe-hero" style="padding:1.85rem 2.2rem;">
-            <div class="adobe-hero-eyebrow">Workspace Pengelola</div>
-            <div class="adobe-hero-title" style="font-size:1.75rem;">Panel Administrator &amp; Pengelolaan Data</div>
-            <div class="adobe-hero-sub" style="margin-bottom:0;">
-                Unggah nilai Excel/CSV, hubungkan Google Sheets otomatis, bersihkan data ganda, serta kelola API Key &amp; akun pengguna.
+        <div class="adobe-hero" style="padding:2rem 2.4rem;">
+            <div class="hero-mountain-back"></div>
+            <div class="hero-mountain-front"></div>
+            <div class="hero-content">
+                <div class="adobe-hero-eyebrow">Panel Pengelola Sistem</div>
+                <div class="adobe-hero-title" style="font-size:1.85rem;">Administrasi Basis Data &amp; Konfigurasi</div>
+                <div class="adobe-hero-sub" style="margin-bottom:0;">
+                    Impor berkas Excel/CSV, sinkronisasi Google Sheets otomatis, audit integritas data ganda, serta manajemen API Gemini dan akun pengguna.
+                </div>
             </div>
         </div>
         """,
@@ -4326,28 +4447,28 @@ def render_admin_page(df_all: pd.DataFrame) -> None:
 
     adm_t1, adm_t2, adm_t3, adm_t4, adm_t5 = st.tabs(
         [
-            "📤 Impor Excel / CSV",
-            "🔗 Auto-Sync Google Sheets",
-            "✍️ Input & Kelola Data (8 Sub-tes)",
-            "🔑 API Key & Memori AI",
-            "👥 Manajemen Akun",
+            "Impor Data (Excel / CSV)",
+            "Sinkronisasi Google Sheets",
+            "Input & Audit Data (8 Sub-tes)",
+            "Konfigurasi API & Memori AI",
+            "Manajemen Pengguna",
         ]
     )
 
     with adm_t1:
-        st.markdown("#### Unggah File Nilai Try Out (.xlsx / .csv)")
+        st.markdown("#### Unggah Berkas Nilai Try Out (.xlsx / .csv)")
         st.caption(
-            "Mendukung format **Multi-Sheet per Siswa** maupun **Tabel Datar** dengan 8 sub-tes "
+            "Sistem mendukung format **Multi-Sheet per Peserta** maupun **Tabel Datar** dengan 8 sub-tes "
             "(`PU, PK, PPU, PBM, LBI 1, LBI 2, LBE, PM`)."
         )
         st.download_button(
-            label="📥 Unduh Template Excel Standar (8 Sub-tes)",
+            label="Unduh Templat Excel Standar (8 Sub-tes)",
             data=generate_template_excel_bytes(),
             file_name="Template_Nilai_UTBK_8Subtes.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
 
-        uploaded_file = st.file_uploader("Pilih file Excel atau CSV", type=["xlsx", "xls", "csv"])
+        uploaded_file = st.file_uploader("Pilih berkas Excel atau CSV", type=["xlsx", "xls", "csv"])
         if uploaded_file is not None:
             raw_b = uploaded_file.getvalue()
             sheet_pilihan = None
@@ -4356,7 +4477,7 @@ def render_admin_page(df_all: pd.DataFrame) -> None:
                     xl_tmp = pd.ExcelFile(io.BytesIO(raw_b))
                     if len(xl_tmp.sheet_names) > 1:
                         sheet_pilihan = st.selectbox(
-                            "Pilih Sheet (Jika format Tabel Datar)", xl_tmp.sheet_names
+                            "Pilih Lembar Kerja (Apabila format Tabel Datar)", xl_tmp.sheet_names
                         )
                 except Exception:
                     pass
@@ -4368,27 +4489,27 @@ def render_admin_page(df_all: pd.DataFrame) -> None:
                 sheet_pilihan=sheet_pilihan,
             )
             if err_p or df_parsed is None:
-                st.error(f"❌ {err_p}")
+                st.error(err_p)
             else:
-                st.success(f"✅ Terdeteksi format **{fmt_p}** — siap mengimpor **{len(df_parsed)}** baris data.")
+                st.success(f"Terdeteksi format **{fmt_p}** — siap mengimpor **{len(df_parsed)}** baris data.")
                 for note_d in catatan_dbl:
-                    st.warning(f"⚠️ {note_d}")
+                    st.warning(note_d)
 
                 st.dataframe(df_parsed.head(20), use_container_width=True)
                 mode_imp = st.radio(
-                    "Mode Penyimpanan Data",
+                    "Metode Penyimpanan",
                     [
                         "Perbarui jika NIS / Nama + Seri TO sudah ada (Upsert)",
                         "Lewati jika sudah ada (Skip)",
                     ],
                 )
-                if st.button("💾 Simpan ke Database", type="primary"):
+                if st.button("Simpan ke Basis Data", type="primary"):
                     ins, upd, skp = simpan_batch_nilai_to(df_parsed, mode_imp)
-                    st.success(f"Selesai! **{ins}** data baru, **{upd}** diperbarui, **{skp}** dilewati.")
+                    st.success(f"Proses selesai: **{ins}** entri baru, **{upd}** diperbarui, **{skp}** dilewati.")
                     st.rerun()
 
     with adm_t2:
-        st.markdown("#### Sinkronisasi Otomatis Google Sheets / Drive")
+        st.markdown("#### Sinkronisasi Otomatis Google Sheets / Google Drive")
         cur_url = get_setting("gsheet_sync_url", "")
         cur_en = get_setting("gsheet_sync_enabled", "0") == "1"
         cur_cd = int(get_setting("gsheet_sync_cooldown", "20") or "20")
@@ -4401,35 +4522,35 @@ def render_admin_page(df_all: pd.DataFrame) -> None:
             )
             c_s1, c_s2 = st.columns(2)
             with c_s1:
-                in_en = st.checkbox("Aktifkan Auto-Sync Otomatis", value=cur_en)
+                in_en = st.checkbox("Aktifkan Sinkronisasi Otomatis", value=cur_en)
             with c_s2:
-                in_cd = st.number_input("Interval Cek (detik)", min_value=5, max_value=3600, value=cur_cd)
+                in_cd = st.number_input("Interval Pemeriksaan (detik)", min_value=5, max_value=3600, value=cur_cd)
 
-            if st.form_submit_button("💾 Simpan Pengaturan Sinkronisasi", type="primary"):
+            if st.form_submit_button("Simpan Pengaturan Sinkronisasi", type="primary"):
                 set_setting("gsheet_sync_url", in_url.strip())
                 set_setting("gsheet_sync_enabled", "1" if in_en else "0")
                 set_setting("gsheet_sync_cooldown", str(int(in_cd)))
                 st.success("Pengaturan sinkronisasi berhasil disimpan.")
 
-        if st.button("🔄 Sinkronkan Sekarang (Paksa Tarik Data)", use_container_width=True):
-            with st.spinner("Menarik data terbaru dari Google Sheets..."):
+        if st.button("Sinkronkan Sekarang (Tarik Data Manual)", use_container_width=True):
+            with st.spinner("Mengunduh pembaruan data dari Google Sheets..."):
                 res_sync = jalankan_sinkronisasi_link(force=True)
             if res_sync.get("ok"):
                 st.success(res_sync.get("msg", "Berhasil."))
                 st.rerun()
             else:
-                st.error(res_sync.get("msg", "Gagal sinkronisasi."))
+                st.error(res_sync.get("msg", "Gagal melakukan sinkronisasi."))
 
-        st.caption(f"Waktu sinkron terakhir: **{get_setting('gsheet_last_sync_time', '-')}**")
+        st.caption(f"Waktu sinkronisasi terakhir: **{get_setting('gsheet_last_sync_time', '-')}**")
         st.caption(f"Status terakhir: **{get_setting('gsheet_last_status', '-')}**")
 
     with adm_t3:
-        st.markdown("#### Tambah Record Nilai Try Out Baru (8 Sub-tes)")
+        st.markdown("#### Input Rekaman Nilai Try Out Baru (8 Sub-tes)")
         with st.form("form_input_manual"):
             m1, m2, m3, m4, m5 = st.columns([1, 1.4, 1, 1, 1])
             in_nis = m1.text_input("NIS / ID", placeholder="SISWA-01")
-            in_nama = m2.text_input("Nama Siswa", placeholder="Nama Lengkap")
-            in_kat = m3.text_input("Kategori", value="Internal")
+            in_nama = m2.text_input("Nama Peserta", placeholder="Nama Lengkap")
+            in_kat = m3.text_input("Kelompok", value="Internal")
             in_to = m4.text_input("Seri TO", placeholder="TO 1")
             in_tgl = m5.date_input("Tanggal", value=date.today())
 
@@ -4445,9 +4566,9 @@ def render_admin_page(df_all: pd.DataFrame) -> None:
             v_lbe = s_cols2[2].number_input("LBE", 0.0, 1000.0, 0.0, 1.0)
             v_pm = s_cols2[3].number_input("PM", 0.0, 1000.0, 0.0, 1.0)
 
-            if st.form_submit_button("➕ Simpan Nilai Siswa", type="primary"):
+            if st.form_submit_button("Simpan Rekaman Nilai", type="primary"):
                 if not in_nis.strip() or not in_nama.strip() or not in_to.strip():
-                    st.error("NIS, Nama Siswa, dan Seri TO wajib diisi.")
+                    st.error("NIS, Nama Peserta, dan Seri TO wajib diisi.")
                 else:
                     vals_8 = [v_pu, v_pk, v_ppu, v_pbm, v_lbi1, v_lbi2, v_lbe, v_pm]
                     tot_8 = _hitung_rata_utbk_akurat(vals_8, 0.0)
@@ -4472,75 +4593,75 @@ def render_admin_page(df_all: pd.DataFrame) -> None:
                         ]
                     )
                     simpan_batch_nilai_to(df_one, "Perbarui jika NIS / Nama + Seri TO sudah ada (Upsert)")
-                    st.success(f"Data **{in_nama}** ({in_to}) berhasil disimpan dengan Rata-rata **{tot_8:.2f}**.")
+                    st.success(f"Data **{in_nama}** ({in_to}) berhasil disimpan dengan skor komposit **{tot_8:.2f}**.")
                     st.rerun()
 
         st.markdown("---")
-        st.markdown("#### Audit & Pembersihan Data Double di Database")
+        st.markdown("#### Audit & Pembersihan Entri Ganda pada Basis Data")
         df_dbl, ids_del = deteksi_data_double_db(df_all)
         if df_dbl.empty:
-            st.success("✅ Tidak ditemukan data double di database.")
+            st.success("Integritas basis data terjaga: tidak ditemukan entri ganda.")
         else:
-            st.warning(f"⚠️ Ditemukan **{len(ids_del)}** baris duplikat.")
+            st.warning(f"Terdeteksi **{len(ids_del)}** baris data duplikat.")
             st.dataframe(df_dbl, use_container_width=True)
-            if st.button("🧹 Hapus Semua Baris Duplikat Otomatis", type="primary"):
+            if st.button("Hapus Seluruh Entri Duplikat Secara Otomatis", type="primary"):
                 with get_connection() as conn:
                     ph = ",".join(["?"] * len(ids_del))
                     conn.execute(f"DELETE FROM nilai_to WHERE id IN ({ph})", ids_del)
                     conn.commit()
                 invalidate_data_cache()
-                st.success(f"Berhasil menghapus {len(ids_del)} record duplikat.")
+                st.success(f"Berhasil menghapus {len(ids_del)} entri duplikat.")
                 st.rerun()
 
         st.markdown("---")
-        st.markdown("#### Hapus Record Tertentu")
+        st.markdown("#### Penghapusan Rekaman Tertentu")
         if not df_all.empty:
             opsi_del = [
                 f"ID {r['id']} | {r['nama']} ({r['nis']}) - {r['nama_to']} [{r['total_utbk']:.2f}]"
                 for _, r in df_all.iterrows()
             ]
-            pilihan_del = st.multiselect("Pilih record yang ingin dihapus", opsi_del)
-            if pilihan_del and st.button("🗑️ Hapus Record Terpilih"):
+            pilihan_del = st.multiselect("Pilih rekaman data yang akan dihapus", opsi_del)
+            if pilihan_del and st.button("Hapus Rekaman Terpilih"):
                 del_ids = [int(item.split("|")[0].replace("ID", "").strip()) for item in pilihan_del]
                 with get_connection() as conn:
                     ph = ",".join(["?"] * len(del_ids))
                     conn.execute(f"DELETE FROM nilai_to WHERE id IN ({ph})", del_ids)
                     conn.commit()
                 invalidate_data_cache()
-                st.success(f"{len(del_ids)} record berhasil dihapus.")
+                st.success(f"{len(del_ids)} rekaman berhasil dihapus.")
                 st.rerun()
 
     with adm_t4:
-        st.markdown("#### Konfigurasi 3 Slot API Key Gemini (Rotasi Paralel Anti-Rate-Limit)")
+        st.markdown("#### Konfigurasi 3 Slot Kunci API Gemini (Rotasi Paralel)")
         with st.form("form_api_keys"):
-            k1_val = st.text_input("API Key Utama (Slot 1)", value=get_setting("gemini_api_key", ""), type="password")
-            k2_val = st.text_input("API Key Cadangan 1 (Slot 2 - Opsional)", value=get_setting("gemini_api_key_2", ""), type="password")
-            k3_val = st.text_input("API Key Cadangan 2 (Slot 3 - Opsional)", value=get_setting("gemini_api_key_3", ""), type="password")
-            if st.form_submit_button("💾 Simpan Semua API Key", type="primary"):
+            k1_val = st.text_input("Kunci API Utama (Slot 1)", value=get_setting("gemini_api_key", ""), type="password")
+            k2_val = st.text_input("Kunci API Cadangan 1 (Slot 2 - Opsional)", value=get_setting("gemini_api_key_2", ""), type="password")
+            k3_val = st.text_input("Kunci API Cadangan 2 (Slot 3 - Opsional)", value=get_setting("gemini_api_key_3", ""), type="password")
+            if st.form_submit_button("Simpan Konfigurasi API", type="primary"):
                 set_setting("gemini_api_key", k1_val.strip())
                 set_setting("gemini_api_key_2", k2_val.strip())
                 set_setting("gemini_api_key_3", k3_val.strip())
                 _fetch_daftar_model_cached.clear()
-                st.success("Konfigurasi API Key berhasil disimpan.")
+                st.success("Konfigurasi Kunci API berhasil diperbarui.")
                 st.rerun()
 
-        if st.button("🗑️ Bersihkan Seluruh Memori Jawaban AI"):
+        if st.button("Kosongkan Seluruh Memori Cache AI"):
             hapus_semua_memori_ai()
-            st.success("Seluruh cache memori AI telah dikosongkan.")
+            st.success("Seluruh cache memori analisis AI telah dikosongkan.")
 
     with adm_t5:
-        st.markdown("#### Daftar Pengguna & Tambah / Ubah Akun")
+        st.markdown("#### Daftar Pengguna & Pengelolaan Hak Akses")
         with get_connection() as conn:
             df_users = pd.read_sql_query("SELECT email, role FROM users ORDER BY role ASC, email ASC", conn)
         st.dataframe(df_users, use_container_width=True)
 
         with st.form("form_kelola_user"):
-            u_email = st.text_input("Email / Username")
-            u_pass = st.text_input("Password Baru", type="password")
-            u_role = st.selectbox("Peran (Role)", ["admin", "pelihat"])
-            if st.form_submit_button("💾 Simpan Akun", type="primary"):
+            u_email = st.text_input("Nama Pengguna / Email")
+            u_pass = st.text_input("Kata Sandi Baru", type="password")
+            u_role = st.selectbox("Peran Akses", ["admin", "pelihat"])
+            if st.form_submit_button("Simpan Akun Pengguna", type="primary"):
                 if not u_email.strip() or not u_pass.strip():
-                    st.error("Email/Username dan Password wajib diisi.")
+                    st.error("Nama pengguna dan kata sandi wajib diisi.")
                 else:
                     with get_connection() as conn:
                         conn.execute(
