@@ -2606,6 +2606,26 @@ def generate_laporan_utbk_pdf(
 # ==============================================================================
 # 8. INTEGRASI GEMINI AI: MEMORI DATA CACHE + PARALLEL 3-API RACING
 # ==============================================================================
+def _prioritas_urut_model(nama_model: str) -> tuple:
+    low = nama_model.lower()
+    if "gemini-3" in low and "flash" in low and "lite" not in low:
+        grup = 0
+    elif "gemini-2.5" in low and "flash" in low and "lite" not in low:
+        grup = 1
+    elif "flash" in low and "lite" not in low:
+        grup = 2
+    elif "flash-lite" in low or ("flash" in low and "lite" in low):
+        grup = 3
+    elif "pro" in low:
+        grup = 4
+    elif low.startswith("gemini-"):
+        grup = 5
+    else:
+        grup = 6
+    penalti_preview = 1 if ("preview" in low or "exp" in low) else 0
+    return (grup, penalti_preview, low)
+
+
 def _ekstrak_model_dari_client(client: genai.Client) -> list[str]:
     model_valid: list[str] = []
     kata_kunci_non_teks = (
@@ -2650,7 +2670,7 @@ def _ekstrak_model_dari_client(client: genai.Client) -> list[str]:
 @st.cache_data(ttl=300, show_spinner=False)
 def _fetch_daftar_model_cached(key_hash: str, api_key: str) -> tuple[list[str], str | None]:
     if not api_key:
-        return GEMINI_MODEL_OPTIONS.copy(), None
+        return GEMINI_MODEL_OPTIONS.copy(), "API Key belum diisi."
 
     hasil_gabungan: list[str] = []
     last_err: str | None = None
@@ -2665,17 +2685,15 @@ def _fetch_daftar_model_cached(key_hash: str, api_key: str) -> tuple[list[str], 
             for nama_m in _ekstrak_model_dari_client(client):
                 if nama_m not in hasil_gabungan:
                     hasil_gabungan.append(nama_m)
-            if hasil_gabungan:
-                break
         except Exception as e:
             last_err = str(e)
 
-    terurut: list[str] = list(GEMINI_MODEL_OPTIONS)
-    for m in hasil_gabungan:
-        if m.lower() not in MODEL_KUOTA_NOL and m not in terurut:
-            terurut.append(m)
+    # Prioritaskan model LIVE yang benar-benar terdaftar pada API Key dari server Google
+    if hasil_gabungan:
+        terurut = sorted(hasil_gabungan, key=_prioritas_urut_model)
+        return terurut, None
 
-    return terurut, last_err
+    return GEMINI_MODEL_OPTIONS.copy(), last_err
 
 
 def get_daftar_model_gemini_tersedia() -> tuple[list[str], str | None]:
@@ -2926,13 +2944,15 @@ def _eksekusi_satu_worker_api(
     kandidat_model_worker: list[str],
     prompt: str,
 ) -> dict:
-    """Menjalankan 1 jalur API secara paralel dan mencatat durasi respons."""
+    """Menjalankan 1 jalur API secara paralel dan otomatis mencoba endpoint default maupun v1beta."""
     t_mulai = time.perf_counter()
     log_err: list[str] = []
     last_err = ""
 
     try:
-        client = genai.Client(api_key=api_key)
+        client_default = genai.Client(api_key=api_key)
+        client_v1beta = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
+        clients_to_try = [client_default, client_v1beta]
     except Exception as e_cli:
         return {
             "ok": False,
@@ -2942,30 +2962,38 @@ def _eksekusi_satu_worker_api(
             "elapsed_sec": round(time.perf_counter() - t_mulai, 2),
         }
 
-    for m_try in kandidat_model_worker[:5]:
+    for m_try in kandidat_model_worker[:10]:
         prompt_kirim = prompt[:36000] if m_try.lower().startswith("gemma-") else prompt
-        try:
-            response = client.models.generate_content(model=m_try, contents=prompt_kirim)
-            if response and response.text:
-                durasi = round(time.perf_counter() - t_mulai, 2)
-                return {
-                    "ok": True,
-                    "worker_idx": worker_idx,
-                    "slot_label": slot_label,
-                    "model": m_try,
-                    "text": response.text.strip(),
-                    "elapsed_sec": durasi,
-                }
-        except Exception as err_m:
-            last_err = str(err_m)
-            if _is_fatal_auth_error(last_err):
-                return {
-                    "ok": False,
-                    "worker_idx": worker_idx,
-                    "slot_label": slot_label,
-                    "error": f"Autentikasi bermasalah: {last_err}",
-                    "elapsed_sec": round(time.perf_counter() - t_mulai, 2),
-                }
+        model_berhasil = False
+        for cli in clients_to_try:
+            try:
+                response = cli.models.generate_content(model=m_try, contents=prompt_kirim)
+                if response and response.text:
+                    durasi = round(time.perf_counter() - t_mulai, 2)
+                    return {
+                        "ok": True,
+                        "worker_idx": worker_idx,
+                        "slot_label": slot_label,
+                        "model": m_try,
+                        "text": response.text.strip(),
+                        "elapsed_sec": durasi,
+                    }
+            except Exception as err_m:
+                last_err = str(err_m)
+                if _is_fatal_auth_error(last_err):
+                    return {
+                        "ok": False,
+                        "worker_idx": worker_idx,
+                        "slot_label": slot_label,
+                        "error": f"Autentikasi bermasalah: {last_err}",
+                        "elapsed_sec": round(time.perf_counter() - t_mulai, 2),
+                    }
+                # Jika 404 pada client pertama, coba client kedua (v1beta) sebelum lanjut ke model berikutnya
+                if "404" in last_err.upper() or "NOT_FOUND" in last_err.upper():
+                    continue
+                break
+
+        if not model_berhasil:
             if _is_transient_or_fallback_error(last_err):
                 log_err.append(f"{m_try} ({_ringkas_kode_error(last_err)})")
                 continue
@@ -2982,7 +3010,7 @@ def _eksekusi_satu_worker_api(
         "ok": False,
         "worker_idx": worker_idx,
         "slot_label": slot_label,
-        "error": f"Padat / kuota sementara habis ({ringkas})",
+        "error": f"Gagal menemukan model aktif ({ringkas})",
         "elapsed_sec": round(time.perf_counter() - t_mulai, 2),
     }
 
@@ -3058,21 +3086,18 @@ def generate_analisis_gemini_parallel(
         paksa_laporan_formal=paksa_laporan_formal,
     )
 
+    # Prioritaskan daftar_aktif (model live dari server Google) di atas daftar cadangan statis
     daftar_aktif, _ = get_daftar_model_gemini_tersedia()
     pool_model: list[str] = []
-    for m in ([model_name.strip()] if model_name and model_name.strip() else []) + GEMINI_MODEL_OPTIONS + daftar_aktif:
+    for m in ([model_name.strip()] if model_name and model_name.strip() else []) + daftar_aktif + GEMINI_MODEL_OPTIONS:
         if m and m.lower() not in MODEL_KUOTA_NOL and m not in pool_model:
             pool_model.append(m)
     if not pool_model:
         pool_model = GEMINI_MODEL_OPTIONS.copy()
 
-    # Susun 3 tugas paralel:
-    # - Jika tersedia 2 atau 3 API Key berbeda -> masing-masing slot API berlomba secara paralel.
-    # - Jika hanya 1 API Key tersedia -> 3 jalur paralel berlomba menggunakan 3 model teratas berbeda.
     worker_tasks: list[tuple[int, str, str, list[str]]] = []
     if len(all_keys) >= 2:
         for idx_k, (lbl_k, val_k) in enumerate(all_keys[:MAX_PARALLEL_APIS], start=1):
-            # Rotasi urutan fallback tiap key agar tidak bertabrakan pada model yang sama jika sibuk
             if idx_k == 1:
                 kand_m = pool_model
             else:
@@ -3103,7 +3128,6 @@ def generate_analisis_gemini_parallel(
             )
             for (w_idx, w_lbl, w_key, w_models) in worker_tasks
         ]
-        # as_completed() menangkap hasil sesuai urutan siapa yang PALING CEPAT selesai
         for fut in as_completed(futures):
             res = fut.result()
             if res.get("ok"):
